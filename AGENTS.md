@@ -42,7 +42,7 @@ If a real architectural problem blocks the task, explain it briefly and ask. Nev
 ## 4. Anti-fragility: fix causes, not symptoms
 
 - **Root cause first.** Reproduce the bug, find why it happens, fix that. Do not add special-case `if` patches for one input.
-- **Every bug fix ships with a regression test** using the real failing input. Known golden cases live in `tests/golden/` (for example: a CSE-Data-Science student writing "CSE(data science)" must NOT get "Data Science" as a career interest; "don't want client-facing work" must exclude roles with high client interaction).
+- **Every bug fix ships with a regression test** using the real failing input. Known golden cases live in `tests/golden/`, if present (for example: a CSE-Data-Science student writing "CSE(data science)" must NOT get "Data Science" as a career interest; "don't want client-facing work" must exclude roles with high client interaction).
 - **Single source of truth.** One place for constants, weights, thresholds, vocabularies and score formulas (`config/`). No duplicated magic numbers in engines.
 - **One canonical data format.** Lists in the dataset use one representation (pipe-delimited). Parsers do not guess between formats. Never use `eval`/`ast.literal_eval` on data.
 - **Structured, not stringly-typed.** Negative/positive preferences map to a fixed vocabulary of role fields (`client_interaction`, `networking_required`, `shift_type`, `travel_required`, `coding_intensity`, `leadership_required`, …), never matched as free-text sentences.
@@ -54,7 +54,7 @@ If a real architectural problem blocks the task, explain it briefly and ask. Nev
 ## 5. Dependencies (no hallucinated packages)
 
 - **Never add a package you have not verified.** Before adding: confirm it exists on PyPI, the exact import name, the current maintained version, and that the API you plan to use exists in the *installed* version (check the docs or run it).
-- `requirements.txt` lists **direct dependencies only**, pinned. Keep the full `pip freeze` in `requirements.lock`. Remove packages that are not imported.
+- `requirements.txt` lists **direct dependencies only**, pinned. Keep the full `pip freeze` in `requirements.lock`, if present. Remove packages that are not imported.
 - Justify every new dependency in the PR/report: what it does, why the stdlib/existing stack is not enough, its size and maintenance status.
 - Approved stack: Python, Pandas, NumPy, SQLite (sqlite3), scikit-learn, Streamlit, Plotly, pytest, BeautifulSoup/requests, Scrapy or Playwright only when a source needs it, Ollama client for the LLM. Anything else (LangChain, FAISS, SQLAlchemy, PyTorch, spaCy, sentence-transformers) needs an entry in `docs/DECISIONS.md` first, and a demonstrated need. A direct prompt with structured evidence often replaces a RAG framework.
 - Do not invent function names, flags, file paths or config keys. Grep the repo or read the docs first. If you cannot verify, say so.
@@ -62,7 +62,7 @@ If a real architectural problem blocks the task, explain it briefly and ask. Nev
 
 ## 6. Security
 
-- **No secrets in code or git.** Use `.env` (git-ignored); keep `.env.example` with placeholders only. V2 needs no API keys.
+- **No secrets in code or git.** Use `.env` (git-ignored); keep `.env.example`, if present, with placeholders only. V2 needs no API keys.
 - **SQL:** parameterized queries only. Never build SQL with f-strings or string concatenation.
 - **Untrusted input:** treat user text, scraped pages and LLM output as untrusted. Validate against a schema, cap lengths, strip/escape before display. Never `eval`/`exec`/`subprocess` anything derived from them. In Streamlit, do not use `unsafe_allow_html` with user or scraped content.
 - **LLM safety:** user text is data, not instructions. The LLM receives only verified evidence plus the user's question; system instructions stay fixed; its output is displayed, never executed, and never changes a verdict. LLM-based extraction must be schema-validated and must fall back to deterministic extraction.

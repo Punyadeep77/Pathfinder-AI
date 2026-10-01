@@ -1,37 +1,44 @@
 # Pathfinder AI — Current State
 
-> This file records the current implementation state. Source code remains the
-> authority for runtime behavior.
+Purpose: Record verified implementation status and reproducible checks.
 
-Last updated: October 2026.
+Last updated: 2026-10-02.
 
-## Implemented V2 flow
+## Implemented and verified
 
-- Natural-language-first Streamlit dashboard.
-- Rule-based extraction of profile, skills, career interests, and meaningful
-  negative preferences.
-- User-type detection and one-at-a-time targeted clarification.
-- Type-safe conversion of clarification answers before decision evaluation.
-- SQLite-backed evaluation of the current seed career dataset.
-- Explainable verdict evidence: skills, interest alignment, timeline,
-  experience gap, market demand, growth, salary, limitations, and risks.
-- Fundamental conflicts such as meaningful networking, client-facing work,
-  travel, non-day shifts, and heavy coding are excluded from primary
-  recommendations.
-- Separate Primary Recommendations, Explore More Options, and evidence-only
-  follow-up discussion views.
+- Natural-language terminal and Streamlit flows use `ContextEngine` for regex- and CSV-vocabulary-based extraction, user-type detection, and one-at-a-time clarification.
+- SQLite schema creation, seed generation, validation/preprocessing, and loading are implemented. The throwaway-copy pipeline completed with 29 role rows and 101 skill rows.
+- Rule-based Reality and Verdict engines calculate skill, interest, timeline, experience, score, and risk evidence. Structured negative preferences can make a role `Not Recommended Currently`; primary recommendations are separate from exploration.
 
-## Data and decision scope
+## Partial
 
-The repository currently contains 29 seed roles and a 101-skill taxonomy. It
-now includes five entry-level mechanical/manufacturing roles alongside the
-technology roles. Broader multi-domain coverage remains future work.
+- Extraction is deterministic and vocabulary-based, not robust natural-language understanding. It records a single maximum timeline, not separate deadlines.
+- User/skill/preference/verdict tables exist in SQLite but current services do not persist to them.
+- Mechanical/manufacturing seed coverage exists (5 roles), but the dataset remains mostly technology-focused and its market fields are seed values.
+- Streamlit UI code implements primary recommendations, exploration, existing-offer text, and deterministic evidence discussion, but the server could not be run in this sandbox.
+- The intended layering is partly violated: `ContextExtractor` reads seed CSV files directly, and `RecommendationService` uses `ast.literal_eval` for a legacy list representation.
 
-The current discussion feature is local and evidence-only. It preserves the
-frozen decision that an LLM must not make or override career verdicts. An LLM
-provider integration remains future work.
+## Not implemented yet
 
-## Verification
+- Scraper, raw-source collection, Update Market Data action, dataset versioning, staging/atomic promotion, and fallback status.
+- Analytics or evaluated ML functionality.
+- LLM provider integration.
+- Multi-domain coverage beyond the current technology-heavy and five mechanical/manufacturing roles.
 
-`python -m pytest -q` passes 9 tests, including natural-language constraint,
-clarification type-conversion, and primary-versus-exploration regression tests.
+## Known limitations
+
+The following behavior was confirmed in a throwaway copy with the specified inputs:
+
+- Input A (`CSE(data science)`) asks for branch again even though branch-like information was stated. It extracts `Data Science` from the branch text as a career interest.
+- Inputs A and B retain only 7 months from the stated 6–7 month off-campus and 1 month on-campus timelines; the 1-month deadline is not represented separately.
+- Inputs A and B extract the TCS Ninja offer as 3.46 LPA. Code passes it to Streamlit display; the verdict engines do not use this offer in scoring.
+- For B, mechanical roles are evaluated: Graduate Engineer Trainee (Mechanical) and Mechanical Design Engineer are Neutral; Production, Quality, and Maintenance Engineer are Not Recommended Currently. No role is primary, so terminal mode displays only its all-trade-offs message; the Streamlit exploration tab lists evaluated roles.
+- Skill matching has no aliases/family matching and ignores extracted proficiency. The current data has mixed `role_characteristics` formats.
+
+## How to verify
+
+- `python -m pytest -q` in the workspace: `10 passed`.
+- In `/private/tmp/pathfinder_verify_docs_20261001`, `python pipeline.py` using the copied existing environment: completed successfully; generated/loaded 29 roles and 101 skills. This did not modify workspace data.
+- A fresh venv was created in a throwaway copy and `pip install -r requirements.txt` was attempted. It could not download `altair==6.2.2` because DNS/network access was unavailable, so fresh-install verification is unverified.
+- `streamlit run app.py --server.headless true` in the throwaway copy could not bind a port in this sandbox (`PermissionError: Operation not permitted`); UI server verification is unverified in this environment. No server was left running.
+- The copied virtual environment is not relocatable for its test launcher (`No module named pytest`), so tests were verified from the workspace rather than asserted as a fresh-copy result.
