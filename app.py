@@ -7,8 +7,9 @@ from src.exceptions.recommendation_exceptions import RecommendationError
 from src.presentation.theme import apply_theme
 from src.presentation.ui import (
     render_analysis_state, render_conversation, render_entry, render_exploration,
-    render_header, render_primary,
+    render_header, render_market_explorer, render_primary,
 )
+from src.services.market_explorer_service import MarketExplorerService
 from src.services.recommendation_service import RecommendationService
 
 
@@ -18,7 +19,7 @@ apply_theme()
 
 def _initialize_state() -> None:
     defaults = {"guest_mode": False, "messages": [], "context": None,
-                "recommendations": None, "show_all_exploration": False}
+                "recommendations": None, "show_all_exploration": False, "screen": "analysis"}
     for key, value in defaults.items():
         st.session_state.setdefault(key, value)
 
@@ -62,15 +63,31 @@ def _handle_input(text: str) -> None:
 
 _initialize_state()
 if not st.session_state.guest_mode:
-    if render_entry():
+    entry_action = render_entry()
+    if entry_action == "guest":
         st.session_state.guest_mode = True
         _add_message("assistant", "Let’s find where you actually fit.")
         st.rerun()
+    if entry_action == "explorer":
+        st.session_state.guest_mode = True
+        st.session_state.screen = "explorer"
+        st.rerun()
     st.stop()
 
-if render_header():
+new_analysis, open_explorer = render_header()
+if new_analysis:
     _reset()
     st.rerun()
+if open_explorer:
+    st.session_state.screen = "explorer"
+    st.rerun()
+
+if st.session_state.screen == "explorer":
+    catalogue = MarketExplorerService()
+    if render_market_explorer(catalogue.load_roles(), catalogue):
+        st.session_state.screen = "analysis"
+        st.rerun()
+    st.stop()
 
 st.markdown("# Let’s find where you actually fit.")
 st.caption("Tell me about your education, skills, experience, goals, timeline and anything you don't want in your career.")

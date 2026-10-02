@@ -22,7 +22,7 @@ def test_verdict_view_uses_only_verdict_evidence():
 
 def test_guest_clarification_and_results_flow():
     app = AppTest.from_file("app.py").run()
-    assert [button.label for button in app.button] == [
+    assert [button.label for button in app.button][:3] == [
         "Continue with Google — Coming soon", "Continue with Email — Coming soon", "Skip for now",
     ]
     assert app.button[0].disabled and app.button[1].disabled

@@ -8,6 +8,7 @@ Last updated: 2026-10-02.
 
 - Natural-language terminal and Streamlit flows use `ContextEngine` for regex- and CSV-vocabulary-based extraction, user-type detection, and one-at-a-time clarification.
 - The Streamlit presentation layer provides branded guest entry; safe chat rendering; real clarification and analysis states; data-driven primary recommendation cards with deterministic evidence; and compact, expandable exploration cards with why-not-primary evidence. Pure verdict view models and the guest-to-results AppTest flow are covered.
+- Market Explorer is implemented as a separate pre-analysis catalogue surface. It loads all roles from SQLite, derives Domain (`industry`) and Subdomain (`domain`) filters from database values, supports case-insensitive career-name search, and exposes available role details without recommendation logic.
 - SQLite schema creation, seed generation, validation/preprocessing, and loading are implemented. The throwaway-copy pipeline completed with 29 role rows and 101 skill rows.
 - Rule-based Reality and Verdict engines calculate skill, interest, timeline, experience, score, and risk evidence. Structured negative preferences can make a role `Not Recommended Currently`; primary recommendations are separate from exploration.
 
@@ -38,7 +39,7 @@ The following behavior was confirmed in a throwaway copy with the specified inpu
 
 ## How to verify
 
-- `python -m pytest -q` in the workspace: `29 passed` (with two third-party protobuf deprecation warnings).
+- `python -m pytest -q` in the workspace: `33 passed` (with two third-party protobuf deprecation warnings).
 - In `/private/tmp/pathfinder_verify_docs_20261001`, `python pipeline.py` using the copied existing environment: completed successfully; generated/loaded 29 roles and 101 skills. This did not modify workspace data.
 - A fresh venv was created in a throwaway copy and `pip install -r requirements.txt` was attempted. It could not download `altair==6.2.2` because DNS/network access was unavailable, so fresh-install verification is unverified.
 - `streamlit run app.py --server.headless true --server.port 8501` could not bind a port in this sandbox (`PermissionError: Operation not permitted`); server verification is unverified in this environment. No server was left running.
