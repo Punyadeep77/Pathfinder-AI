@@ -4,7 +4,7 @@ Purpose: Introduce Pathfinder, its local quick start, and its verified status su
 
 An evidence-driven career decision-intelligence platform.
 Pathfinder takes a person's situation in plain language — skills, education or experience, interests, what they don't want, time available — and evaluates career directions against structured seed role data. Every result comes with evidence. The current discussion is deterministic; any future LLM explanation must not make the decision.
-Status: terminal and Streamlit rule-based flows are implemented. Seed-data ETL/SQLite is implemented; scraping, live updates, ML, and LLM-provider integration are not. See [Current State](docs/CURRENT_STATE.md) for verified details and environment-limited checks.
+Status: terminal and Streamlit rule-based flows are implemented. The Streamlit presentation layer provides guest entry, a conversational clarification flow, evidence-based recommendation cards, and compact exploration. Seed-data ETL/SQLite is implemented; scraping, live updates, ML, and LLM-provider integration are not. See [Current State](docs/CURRENT_STATE.md) for verified details and environment-limited checks.
 Why it exists
 People choosing a career get conflicting advice ("learn DSA", "DSA doesn't matter", "AI is the future"). The problem is not missing information — it is missing personalized, evidence-based decision-making. Pathfinder asks:
 Given this person's actual profile, constraints, preferences, timeline and market reality, which career directions make sense right now?
@@ -61,7 +61,7 @@ Current Status
 | Negative preferences | Implemented+verified | Five structured negative preferences can exclude a conflicting role from primary recommendations. |
 | Seed data | Implemented+verified | 29 roles (24 IT, 5 manufacturing/engineering) and 101 skills; market values are seed values. |
 | ETL → SQLite | Implemented+verified | `pipeline.py` completed in a throwaway copy. |
-| Streamlit UI/dashboard | Partial | UI code exists; server binding could not be verified in this sandbox. |
+| Streamlit UI/dashboard | Implemented+verified | Guest demo entry, conversational clarification, deterministic analysis/results, primary recommendation evidence and compact exploration are covered by AppTest. Server binding remains environment-limited in this sandbox. |
 | Scraper, Update Market Data, analytics/ML, LLM provider | Not implemented | No live market-data or provider integration. |
 
 Data provenance is limited: source URLs, licenses, raw source files, and supplied dates are unknown or unavailable in the repository. See [MARKET_DATA.md](docs/MARKET_DATA.md).
@@ -106,6 +106,7 @@ src/
   engines/    identity, reality, verdict   (pure rules, no I/O, no LLM)
   models/     dataclasses shared across layers
   services/   orchestration (the only layer the UI calls)
+  presentation/ Streamlit theme, branding, renderers and pure verdict view models
   database/   connection, schema, loader, queries
   utils/      ETL, validation, preprocessing
 tests/

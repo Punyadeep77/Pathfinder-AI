@@ -105,7 +105,11 @@ class ContextEngine:
                 constraint
             )
 
-            if value is None or value == "":
+            has_contextual_timeline = (
+                constraint == "timeline_months"
+                and extracted_information.get("timelines")
+            )
+            if (value is None or value == "") and not has_contextual_timeline:
                 missing_required_constraints.append(
                     constraint
                 )
@@ -183,6 +187,7 @@ class ContextEngine:
                 if data.get("timeline_months") is not None
                 else 0
             ),
+            "timelines": data.get("timelines") or [],
             "learning_hours_week": (
                 data.get("learning_hours_week")
                 if data.get("learning_hours_week") is not None

@@ -31,6 +31,47 @@ class RealityEngine:
         return missing
     
 
+    def timeline_assessments(
+        self,
+        user: CareerIdentity,
+        role: CareerRole,
+    ) -> list[dict]:
+        """Evaluate every stated timeline without collapsing contextual ones."""
+        windows = user.timelines or [
+            {
+                "context": "general",
+                "minimum_months": user.timeline_months,
+                "maximum_months": user.timeline_months,
+            }
+        ]
+        assessments = []
+
+        for window in windows:
+            minimum = int(window["minimum_months"])
+            maximum = int(window["maximum_months"])
+            assessments.append(
+                {
+                    "context": window["context"],
+                    "minimum_months": minimum,
+                    "maximum_months": maximum,
+                    "timeline_feasible": minimum >= role.preparation_months,
+                    "timeline_gap_months": max(
+                        0, role.preparation_months - maximum
+                    ),
+                    "timeline_match_score": self._timeline_match_score(
+                        maximum, role.preparation_months
+                    ),
+                }
+            )
+
+        return assessments
+
+    @staticmethod
+    def _timeline_match_score(available: int, required: int) -> float:
+        if required <= 0 or available >= required:
+            return 100.0
+        return round((available / required) * 100, 2)
+
     def timeline_gap_months(
     self,
     user: CareerIdentity,
@@ -40,9 +81,9 @@ class RealityEngine:
         beyond the user's available preparation timeline.
         """
 
-        return max(
-            0,
-            role.preparation_months - user.timeline_months
+        return min(
+            assessment["timeline_gap_months"]
+            for assessment in self.timeline_assessments(user, role)
         )
 
 
@@ -58,18 +99,9 @@ class RealityEngine:
         Lower values = increasing timeline gap
         """
 
-        required = role.preparation_months
-        available = user.timeline_months
-
-        if required <= 0:
-            return 100.0
-
-        if available >= required:
-            return 100.0
-
-        return round(
-            (available / required) * 100,
-            2
+        return max(
+            assessment["timeline_match_score"]
+            for assessment in self.timeline_assessments(user, role)
         )
 
 
@@ -78,7 +110,10 @@ class RealityEngine:
         user: CareerIdentity,
         role: CareerRole) -> bool:
 
-        return user.timeline_months >= role.preparation_months
+        return any(
+            assessment["timeline_feasible"]
+            for assessment in self.timeline_assessments(user, role)
+        )
 
 
     def experience_gap_years(self, user: CareerIdentity, role: CareerRole) -> float:
@@ -186,6 +221,7 @@ class RealityEngine:
         timeline = self.timeline_feasible(user,role)
         timeline_gap = self.timeline_gap_months(user, role)
         timeline_score = self.timeline_match_score(user, role)
+        timeline_assessments = self.timeline_assessments(user, role)
         experience = self.experience_match(user,role)
         experience_gap = self.experience_gap_years(user, role)
         market_demand = self.market_demand(role)
@@ -203,6 +239,7 @@ class RealityEngine:
             "timeline_feasible": timeline,
             "timeline_gap_months": timeline_gap,
             "timeline_match_score": timeline_score,
+            "timeline_assessments": timeline_assessments,
             "experience_match": experience,
             "experience_gap_years": experience_gap,
             "market_demand_score": market_demand,

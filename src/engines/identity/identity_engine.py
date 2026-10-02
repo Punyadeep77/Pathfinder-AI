@@ -13,6 +13,7 @@ class IdentityEngine:
             cgpa=profile_data["cgpa"],
             experience_years=profile_data["experience_years"],
             timeline_months=profile_data["timeline_months"],
+            timelines=profile_data.get("timelines", []),
             learning_hours_week=profile_data["learning_hours_week"],
             skills=profile_data["skills"],
             positive_preferences=profile_data["positive_preferences"],

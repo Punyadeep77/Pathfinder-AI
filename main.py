@@ -53,12 +53,12 @@ def main():
 
     if not primary_recommendations:
         print(
-            "No role is currently recommended without important trade-offs. "
-            "Use the Streamlit dashboard to explore all evaluated options.\n"
+            "No primary career recommendation currently meets "
+            "Pathfinder's recommendation criteria.\n"
         )
 
     for index, verdict in enumerate(
-        primary_recommendations[:5],
+        primary_recommendations,
         start=1
     ):
 
@@ -135,6 +135,12 @@ def main():
             print("  None")
 
         print("-" * 60)
+
+    print("\n========== EXPLORE MORE OPTIONS ==========\n")
+    print("These are evaluated options, not primary recommendations.\n")
+
+    for verdict in exploration_options:
+        print(f"{verdict.role_name} — {verdict.verdict}")
 
 
 if __name__ == "__main__":

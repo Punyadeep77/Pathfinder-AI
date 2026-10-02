@@ -14,6 +14,7 @@ class VerdictEngine:
         timeline_feasible = evidence["timeline_feasible"]
         timeline_gap_months = evidence["timeline_gap_months"]
         timeline_match_score = evidence["timeline_match_score"]
+        timeline_assessments = evidence.get("timeline_assessments", [])
         experience_match = evidence["experience_match"]
         experience_gap_years = evidence["experience_gap_years"]
         market_demand_score = evidence["market_demand_score"]
@@ -144,6 +145,12 @@ class VerdictEngine:
         reasons.append(
             f"Timeline match is {timeline_match_score}%."
         )
+        for assessment in timeline_assessments:
+            context = assessment["context"].replace("_", " ")
+            maximum = assessment["maximum_months"]
+            reasons.append(
+                f"{context.capitalize()} timeline provides up to {maximum} month(s)."
+            )
 
         # -------------------------
         # VERDICT
@@ -178,6 +185,7 @@ class VerdictEngine:
             timeline_feasible=timeline_feasible,
             timeline_gap_months=timeline_gap_months,
             timeline_match_score=timeline_match_score,
+            timeline_assessments=timeline_assessments,
             experience_match=experience_match,
             experience_gap_years=experience_gap_years,
             market_demand_score=market_demand_score,

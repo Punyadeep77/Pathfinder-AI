@@ -2,6 +2,7 @@ from src.context.context_engine import ContextEngine
 from src.engines.reality.reality_engine import RealityEngine
 from src.models.career_identity import CareerIdentity
 from src.models.career_role import CareerRole
+from src.models.career_verdict import CareerVerdict
 from src.services.recommendation_service import RecommendationService
 
 
@@ -72,7 +73,7 @@ def test_clarification_values_are_converted_to_model_types():
     assert resolved.extracted_information["experience_years"] == 2.0
 
 
-def test_final_year_mechanical_profile_uses_longest_placement_runway():
+def test_final_year_mechanical_profile_preserves_placement_timelines():
     context = ContextEngine().understand(
         "I am a BTech Mechanical student in VII semester. I have 1 month for "
         "campus placement and 6-7 months off campus. I have a TCS Ninja offer "
@@ -80,7 +81,12 @@ def test_final_year_mechanical_profile_uses_longest_placement_runway():
     )
     assert context.extracted_information["branch"] == "Mechanical"
     assert context.extracted_information["current_year"] == "Final Year"
-    assert context.extracted_information["timeline_months"] == 7
+    assert context.extracted_information["timeline_months"] is None
+    assert context.extracted_information["timelines"] == [
+        {"context": "campus", "minimum_months": 1, "maximum_months": 1},
+        {"context": "off_campus", "minimum_months": 6, "maximum_months": 7},
+    ]
+    assert "timeline_months" not in context.missing_required_constraints
     assert context.extracted_information["existing_offer_lpa"] == 3.46
     assert "Mechanical Engineering" in context.extracted_information["career_interests"]
 
@@ -95,3 +101,46 @@ def test_primary_and_exploration_are_separate():
     primary, exploration = service.split_primary_and_exploration([approved, rejected])
     assert primary == [approved]
     assert exploration == [rejected]
+
+
+def recommendation(role_name, verdict, final_score):
+    return CareerVerdict(
+        role_name=role_name,
+        skill_match=0,
+        verdict=verdict,
+        final_score=final_score,
+    )
+
+
+def test_primary_recommendations_include_only_available_eligible_roles_up_to_five():
+    service = RecommendationService()
+    neutral = recommendation("Neutral", "Neutral", 99)
+    high_risk = recommendation("High Risk", "High Risk", 98)
+    not_recommended = recommendation("Not Recommended", "Not Recommended Currently", 97)
+
+    one_primary, one_exploration = service.split_primary_and_exploration([
+        neutral, recommendation("One", "Recommended", 10), high_risk,
+    ])
+    assert [item.role_name for item in one_primary] == ["One"]
+    assert one_exploration == [neutral, high_risk]
+
+    three_primary, _ = service.split_primary_and_exploration([
+        recommendation("First", "Recommended", 30),
+        recommendation("Second", "Highly Recommended", 20),
+        recommendation("Third", "Recommended", 10),
+        not_recommended,
+    ])
+    assert [item.role_name for item in three_primary] == ["First", "Second", "Third"]
+
+    seven_primary, seven_exploration = service.split_primary_and_exploration([
+        recommendation(f"Eligible {score}", "Recommended", score)
+        for score in range(7)
+    ] + [neutral, high_risk, not_recommended])
+    assert [item.final_score for item in seven_primary] == [6, 5, 4, 3, 2]
+    assert seven_exploration == [neutral, high_risk, not_recommended]
+
+    no_primary, no_exploration = service.split_primary_and_exploration(
+        [neutral, high_risk, not_recommended]
+    )
+    assert no_primary == []
+    assert no_exploration == [neutral, high_risk, not_recommended]

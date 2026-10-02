@@ -7,6 +7,7 @@ Last updated: 2026-10-02.
 ## Implemented and verified
 
 - Natural-language terminal and Streamlit flows use `ContextEngine` for regex- and CSV-vocabulary-based extraction, user-type detection, and one-at-a-time clarification.
+- The Streamlit presentation layer provides branded guest entry; safe chat rendering; real clarification and analysis states; data-driven primary recommendation cards with deterministic evidence; and compact, expandable exploration cards with why-not-primary evidence. Pure verdict view models and the guest-to-results AppTest flow are covered.
 - SQLite schema creation, seed generation, validation/preprocessing, and loading are implemented. The throwaway-copy pipeline completed with 29 role rows and 101 skill rows.
 - Rule-based Reality and Verdict engines calculate skill, interest, timeline, experience, score, and risk evidence. Structured negative preferences can make a role `Not Recommended Currently`; primary recommendations are separate from exploration.
 
@@ -15,7 +16,7 @@ Last updated: 2026-10-02.
 - Extraction is deterministic and vocabulary-based, not robust natural-language understanding. It records a single maximum timeline, not separate deadlines.
 - User/skill/preference/verdict tables exist in SQLite but current services do not persist to them.
 - Mechanical/manufacturing seed coverage exists (5 roles), but the dataset remains mostly technology-focused and its market fields are seed values.
-- Streamlit UI code implements primary recommendations, exploration, existing-offer text, and deterministic evidence discussion, but the server could not be run in this sandbox.
+- Streamlit server binding cannot be verified in this sandbox (`PermissionError: Operation not permitted`), although `streamlit.testing.v1.AppTest` verifies guest entry, clarification, known-profile results, and exploration rendering.
 - The intended layering is partly violated: `ContextExtractor` reads seed CSV files directly, and `RecommendationService` uses `ast.literal_eval` for a legacy list representation.
 
 ## Not implemented yet
@@ -37,8 +38,8 @@ The following behavior was confirmed in a throwaway copy with the specified inpu
 
 ## How to verify
 
-- `python -m pytest -q` in the workspace: `10 passed`.
+- `python -m pytest -q` in the workspace: `29 passed` (with two third-party protobuf deprecation warnings).
 - In `/private/tmp/pathfinder_verify_docs_20261001`, `python pipeline.py` using the copied existing environment: completed successfully; generated/loaded 29 roles and 101 skills. This did not modify workspace data.
 - A fresh venv was created in a throwaway copy and `pip install -r requirements.txt` was attempted. It could not download `altair==6.2.2` because DNS/network access was unavailable, so fresh-install verification is unverified.
-- `streamlit run app.py --server.headless true` in the throwaway copy could not bind a port in this sandbox (`PermissionError: Operation not permitted`); UI server verification is unverified in this environment. No server was left running.
+- `streamlit run app.py --server.headless true --server.port 8501` could not bind a port in this sandbox (`PermissionError: Operation not permitted`); server verification is unverified in this environment. No server was left running.
 - The copied virtual environment is not relocatable for its test launcher (`No module named pytest`), so tests were verified from the workspace rather than asserted as a fresh-copy result.

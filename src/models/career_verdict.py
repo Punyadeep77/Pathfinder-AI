@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import List
+from typing import Any, List
 
 @dataclass
 class CareerVerdict:
@@ -15,6 +15,7 @@ class CareerVerdict:
     timeline_feasible: bool = False
     timeline_gap_months: int = 0
     timeline_match_score: float = 100.0
+    timeline_assessments: List[dict[str, Any]] = field(default_factory=list)
     experience_match: bool = False
     experience_gap_years: float = 0.0
     market_demand_score: int = 0

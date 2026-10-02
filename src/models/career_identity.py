@@ -24,6 +24,7 @@ class CareerIdentity:
     # Learning Constraints
     timeline_months: int
     learning_hours_week: int
+    timelines: List[Dict[str, int | str]] = field(default_factory=list)
 
     # Skills
     skills: Dict[str, str] = field(default_factory=dict)

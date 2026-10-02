@@ -14,6 +14,8 @@ from src.database.models import get_all_roles
 
 logger = get_logger(__name__)
 
+MAX_PRIMARY_RECOMMENDATIONS = 5
+
 class RecommendationService:
     """
     Coordinates the Reality Engine and Verdict Engine
@@ -54,10 +56,15 @@ class RecommendationService:
     @staticmethod
     def split_primary_and_exploration(recommendations):
         """Keep decision-system recommendations distinct from exploration."""
-        primary = [
+        eligible_primary = [
             verdict for verdict in recommendations
             if verdict.is_recommended()
         ]
+        primary = sorted(
+            eligible_primary,
+            key=lambda verdict: verdict.final_score,
+            reverse=True,
+        )[:MAX_PRIMARY_RECOMMENDATIONS]
         exploration = [
             verdict for verdict in recommendations
             if not verdict.is_recommended()
@@ -105,7 +112,7 @@ class RecommendationService:
             minimum_experience_years=row["minimum_experience_years"],
             average_salary_lpa=row["average_salary_lpa"],
             market_demand_score=row["market_demand_score"],
-            competition_score=row["competition_score"],
+            competition_score=row["competition_score"],     
             growth_score=row["growth_score"],
             automation_risk_score=row["automation_risk_score"],
             preparation_months=row["preparation_months"],

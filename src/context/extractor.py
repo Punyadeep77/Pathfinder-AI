@@ -147,6 +147,7 @@ class ContextExtractor:
             "cgpa": None,
             "experience_years": None,
             "timeline_months": None,
+            "timelines": [],
             "learning_hours_week": None,
             "skills": {},
             "positive_preferences": [],
@@ -207,11 +208,31 @@ class ContextExtractor:
 
     def _extract_branch(self, text, information):
         patterns = [
+            (
+                r"\b(?:CSE|Computer\s+Science(?:\s+and\s+Engineering)?)"
+                r"\s*(?:[-/,()]|with\s+)?\s*"
+                r"(?:AI\s*/?\s*ML|AIML|Artificial\s+Intelligence(?:\s+and\s+"
+                r"Machine\s+Learning)?)\b",
+                "Computer Science and Engineering (AI/ML)",
+            ),
+            (
+                r"\b(?:CSE|Computer\s+Science(?:\s+and\s+Engineering)?)"
+                r"\s*(?:[-/,()]|with\s+)?\s*Data\s+Science\b",
+                "Computer Science and Engineering (Data Science)",
+            ),
+            (r"\bCSE\b", "Computer Science and Engineering"),
             r"(?:branch|speciali[sz]ation)\s*(?:is|:)?\s*(Mechanical(?: Engineering)?|Computer Science(?: and Engineering)?|Data Science|Civil(?: Engineering)?|Electrical(?: Engineering)?|Electronics(?: and Communication)?|Information Technology)\b",
             r"(?:B\.?Tech|B\.?E\.?|BE)\s+(?:in\s+)?(Mechanical(?: Engineering)?|Computer Science(?: and Engineering)?|Data Science|Civil(?: Engineering)?|Electrical(?: Engineering)?|Electronics(?: and Communication)?|Information Technology)\b",
         ]
 
         for pattern in patterns:
+            if isinstance(pattern, tuple):
+                expression, branch = pattern
+                if re.search(expression, text, re.IGNORECASE):
+                    information["branch"] = branch
+                    return
+                continue
+
             match = re.search(pattern, text, re.IGNORECASE)
             if match:
                 information["branch"] = match.group(1).strip(" .,")
@@ -219,15 +240,22 @@ class ContextExtractor:
 
     def _extract_year(self, text, information):
         match = re.search(
-            r"\b(1st|2nd|3rd|4th)\s*(?:year|yr)\b",
+            r"\b(1st|2nd|3rd|4th|first|second|third|fourth)\s*(?:year|yr)\b",
             text,
             re.IGNORECASE,
         )
 
         if match:
-            information["current_year"] = match.group(1) + " Year"
-        elif re.search(r"\b(final year|vii\s*(?:sem|semester)|viii\s*(?:sem|semester))\b", text, re.IGNORECASE):
+            year = {
+                "first": "1st", "second": "2nd", "third": "3rd", "fourth": "4th",
+            }.get(match.group(1).lower(), match.group(1))
+            information["current_year"] = year + " Year"
+        elif re.search(r"\b(final\s*year|vii\s*(?:sem|semester)|viii\s*(?:sem|semester))\b", text, re.IGNORECASE):
             information["current_year"] = "Final Year"
+        else:
+            semester = re.search(r"\b([1-8])(?:st|nd|rd|th)?\s*(?:sem|semester)\b", text, re.IGNORECASE)
+            if semester:
+                information["current_year"] = f"{semester.group(1)}th Semester"
 
     def _extract_cgpa(self, text, information):
         match = re.search(
@@ -251,13 +279,36 @@ class ContextExtractor:
             information["experience_years"] = float(match.group(1))
 
     def _extract_timeline(self, text, information):
-        matches = re.findall(r"(\d+)\s*(?:-|to)?\s*(\d+)?\s*(months?|mos?)", text, re.IGNORECASE)
-        if matches:
-            # A user may have separate campus and off-campus deadlines. Use
-            # the longest stated preparation runway for role feasibility.
-            information["timeline_months"] = max(
-                int(end or start) for start, end, _ in matches
+        pattern = re.compile(
+            r"(?P<minimum>\d+)\s*(?:-|to)?\s*(?P<maximum>\d+)?\s*"
+            r"(?:months?|mos?)",
+            re.IGNORECASE,
+        )
+        timelines = []
+
+        for match in pattern.finditer(text):
+            minimum = int(match.group("minimum"))
+            maximum = int(match.group("maximum") or minimum)
+            following = text[match.end():match.end() + 32].lower()
+
+            if re.match(r"\s*(?:for\s+)?(?:in[-\s]?|on[-\s]?)?campus\b", following):
+                context = "campus"
+            elif re.match(r"\s*(?:for\s+)?off[-\s]?campus\b", following):
+                context = "off_campus"
+            else:
+                context = "general"
+
+            timelines.append(
+                {
+                    "context": context,
+                    "minimum_months": minimum,
+                    "maximum_months": maximum,
+                }
             )
+
+        information["timelines"] = timelines
+        if len(timelines) == 1 and timelines[0]["context"] == "general":
+            information["timeline_months"] = timelines[0]["maximum_months"]
 
     def _extract_learning_hours(self, text, information):
         match = re.search(
@@ -382,12 +433,22 @@ class ContextExtractor:
         lowered = text.lower()
 
         negative_patterns = {
-            "no_networking": ["no networking", "avoid networking", "don't want networking", "do not want networking", "heavy networking"],
-            "no_client_facing": ["no client-facing", "no client facing", "avoid client-facing", "avoid client facing"],
+            "no_networking": ["no networking", "avoid networking", "don't want networking", "do not want networking", "don't like networking", "do not like networking", "heavy networking"],
+            "no_client_facing": ["no client-facing", "no client facing", "avoid client-facing", "avoid client facing", "non-client-facing", "non client facing"],
             "no_travel": ["no travel", "avoid travel", "don't want to travel", "do not want to travel", "frequent travel"],
-            "no_night_shifts": ["no night shift", "no night shifts", "avoid night shifts"],
+            "no_night_shifts": ["no night shift", "no night shifts", "avoid night shifts", "don't want night shifts", "do not want night shifts"],
             "no_heavy_coding": ["no heavy coding", "avoid heavy coding", "don't want coding", "do not want coding"],
         }
+
+        if re.search(r"\b(?:no|avoid|don't want|do not want)\s+sales\b", lowered):
+            information["negative_preferences"].append("no_client_facing")
+
+        if re.search(
+            r"\b(?:don't want|do not want|avoid)\s+(?:\w+\s+){0,4}"
+            r"(?:or|and)\s+night\s+shifts?\b",
+            lowered,
+        ) and "no_night_shifts" not in information["negative_preferences"]:
+            information["negative_preferences"].append("no_night_shifts")
 
         for preference, phrases in negative_patterns.items():
             if any(phrase in lowered for phrase in phrases):
