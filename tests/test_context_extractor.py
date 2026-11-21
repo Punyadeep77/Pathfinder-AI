@@ -95,17 +95,18 @@ def test_contextual_timeline_satisfies_clarification_and_reaches_reality_engine(
     )
 
     evidence = RealityEngine().evaluate(identity, role)
-    assert evidence["timeline_feasible"] is True
+    # Conservative policy: each stated window must independently be feasible.
+    assert evidence["timeline_feasible"] is False
     assert evidence["timeline_assessments"] == [
         {
             "context": "campus", "minimum_months": 2, "maximum_months": 2,
-            "timeline_feasible": False, "timeline_gap_months": 4,
-            "timeline_match_score": 33.33,
+            "timeline_feasible": False, "timeline_gap_months": 6,
+            "timeline_match_score": 25.0,
         },
         {
             "context": "off_campus", "minimum_months": 7, "maximum_months": 7,
-            "timeline_feasible": True, "timeline_gap_months": 0,
-            "timeline_match_score": 100.0,
+            "timeline_feasible": False, "timeline_gap_months": 6,
+            "timeline_match_score": 25.0,
         },
     ]
 

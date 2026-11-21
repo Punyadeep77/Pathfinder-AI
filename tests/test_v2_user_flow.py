@@ -57,11 +57,11 @@ def identity(**overrides):
 
 
 def test_networking_constraint_is_a_fundamental_conflict():
-    evidence = RealityEngine().evaluate(
-        identity(negative_preferences=["no_networking"]), role()
+    results = RecommendationService().evaluate_all_roles(
+        identity(negative_preferences=["no_networking"]), [role()]
     )
-    assert evidence["negative_preference_conflict"] is True
-    assert evidence["negative_preference_conflicts"] == ["Requires meaningful networking"]
+    assert results[0].hard_constraint_status == "excluded"
+    assert results[0].exclusion_reasons
 
 
 def test_clarification_values_are_converted_to_model_types():

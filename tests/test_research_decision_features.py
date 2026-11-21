@@ -84,7 +84,7 @@ def test_research_metrics_are_available_without_embedded_benchmarks():
     assert recall_at_k(ranking, relevant, 2) == 0.5
     assert f1_at_k(ranking, relevant, 2) == 0.5
     assert ndcg_at_k(ranking, relevant, 3) > 0
-    assert mean_reciprocal_rank([ranking], relevant) == 1.0
+    assert mean_reciprocal_rank([(ranking, relevant)]) == 1.0
 
 
 def test_tech_market_pipeline_rejects_duplicate_postings_and_loads_observations(tmp_path):
@@ -103,9 +103,18 @@ def test_tech_market_pipeline_rejects_duplicate_postings_and_loads_observations(
         CREATE TABLE market_observations (observation_id INTEGER PRIMARY KEY, role_name TEXT, source_id TEXT,
           metric TEXT, value REAL, geography TEXT, collected_at TEXT, dataset_version TEXT, sample_size INTEGER,
           UNIQUE(role_name, source_id, metric, geography));
+            CREATE TABLE roles (role_id INTEGER PRIMARY KEY, role_name TEXT);
+            INSERT INTO roles VALUES (1, 'Data Analyst');
+            CREATE TABLE market_role_mapping (mapping_id INTEGER PRIMARY KEY, source_id TEXT, raw_role_title TEXT,
+              normalized_raw_title TEXT, canonical_role_id INTEGER, mapping_method TEXT, confidence REAL,
+              review_status TEXT, dataset_version TEXT, created_at TEXT, updated_at TEXT,
+              UNIQUE(source_id, normalized_raw_title, dataset_version));
+            CREATE TABLE market_ingestion_runs (run_id INTEGER PRIMARY KEY, source_id TEXT, dataset_version TEXT,
+              run_at TEXT, accepted_rows INTEGER, rejected_rows INTEGER, mapped_rows INTEGER,
+              unmapped_rows INTEGER, validation_status TEXT);
     """)
     assert pipeline.run(connection) >= 4
     assert connection.execute("SELECT COUNT(*) FROM market_observations").fetchone()[0] >= 4
     pd.DataFrame(rows + [rows[0]]).to_csv(path, index=False)
-    with pytest.raises(Exception, match="Duplicate job_id"):
+    with pytest.raises(Exception, match="duplicate job_id"):
         pipeline.extract_and_validate()

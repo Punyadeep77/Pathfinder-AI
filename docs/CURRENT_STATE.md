@@ -17,6 +17,8 @@ Last updated: 2026-11-21.
 
 ## Partial
 
+- Timeline feasibility, gap, and match score use the minimum stated duration across all timelines. This conservative policy prevents a longer secondary window from masking an earlier deadline.
+
 - Extraction is deterministic and vocabulary-based, not robust natural-language understanding. It records a single maximum timeline, not separate deadlines.
 - User/skill/preference/verdict tables exist in SQLite but current services do not persist to them.
 - Mechanical/manufacturing seed coverage exists (5 roles), but the dataset remains mostly technology-focused and its market fields are seed values.

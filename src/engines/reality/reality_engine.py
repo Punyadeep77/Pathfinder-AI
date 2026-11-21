@@ -57,6 +57,11 @@ class RealityEngine:
         return max(1, round((role.preparation_months + deficit) * capacity_factor * experience_factor))
     
 
+    def available_timeline_months(self, user: CareerIdentity) -> int:
+        """Use the minimum stated duration across all windows as conservative availability."""
+        windows = user.timelines or [{"minimum_months": user.timeline_months}]
+        return min(int(window["minimum_months"]) for window in windows)
+
     def timeline_assessments(
         self,
         user: CareerIdentity,
@@ -75,18 +80,19 @@ class RealityEngine:
         for window in windows:
             minimum = int(window["minimum_months"])
             maximum = int(window["maximum_months"])
+            available = self.available_timeline_months(user)
             required_months = self.estimated_preparation_months(user, role, options)
             assessments.append(
                 {
                     "context": window["context"],
                     "minimum_months": minimum,
                     "maximum_months": maximum,
-                    "timeline_feasible": maximum >= required_months,
+                    "timeline_feasible": available >= required_months,
                     "timeline_gap_months": max(
-                        0, required_months - maximum
+                        0, required_months - available
                     ),
                     "timeline_match_score": self._timeline_match_score(
-                        maximum, required_months
+                        available, required_months
                     ),
                 }
             )
