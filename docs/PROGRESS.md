@@ -10,4 +10,6 @@
 | Confidence/completeness | UNTOUCHED | `recommendation_service.py:121-128` awards structural-field completeness and can label missing empirical evidence High. |
 
 - Slice 0 recovery green — `7096760` — 40 passed.
+- Slice 1 baselines and constraints — `ce76518` — 51 passed.
+- Slice 2 research metrics — `fe4a0fc` — 54 passed.
 
