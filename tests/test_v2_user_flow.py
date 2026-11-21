@@ -57,11 +57,13 @@ def identity(**overrides):
 
 
 def test_networking_constraint_is_a_fundamental_conflict():
+    allowed = role(role_id=2, role_name="Data Analyst", networking_required="Low")
     results = RecommendationService().evaluate_all_roles(
-        identity(negative_preferences=["no_networking"]), [role()]
+        identity(negative_preferences=["no_networking"], skills={"Networking": "Advanced"}, career_interests=["Data Analyst"]), [role(), allowed]
     )
-    assert results[0].hard_constraint_status == "excluded"
-    assert results[0].exclusion_reasons
+    primary, _ = RecommendationService.split_primary_and_exploration(results)
+    assert [item.role_name for item in RecommendationService.excluded(results)] == ["Network Engineer"]
+    assert [item.role_name for item in primary] == ["Data Analyst"]
 
 
 def test_clarification_values_are_converted_to_model_types():

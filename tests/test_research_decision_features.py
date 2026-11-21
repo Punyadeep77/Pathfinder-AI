@@ -6,6 +6,7 @@ import pytest
 from src.engines.constraint_filter import HardConstraintFilter
 from src.engines.reality.reality_engine import RealityEngine
 from src.engines.skill_normalization import SkillNormalizer
+from src.engines.constraint_filter import role_violates
 from src.models.career_identity import CareerIdentity
 from src.models.career_role import CareerRole
 from src.services.recommendation_service import RecommendationService
@@ -44,6 +45,57 @@ def test_skill_alias_and_proficiency_are_normalized_and_weighted():
     assert "SQL" in evidence["partially_matched_skills"]
     assert evidence["skill_match"] == pytest.approx(44.44)
     assert evidence["optional_missing_skills"] == ["Power BI"]
+
+
+def test_skill_normalization_is_configurable_and_merges_highest_alias_level():
+    user = identity(skills={"Python": "Beginner", "python3": "Expert", "Python Programming": "Advanced"})
+    normalizer = SkillNormalizer()
+    assert normalizer.merge_profile_skills(user.skills) == {"python": "Expert"}
+    assert normalizer.same_skill("Node.js", "node js")
+    assert RealityEngine().skill_evidence(user, role(required_skills=["Python"], preferred_skills=[]), normalization=True, proficiency=True)["skill_match"] == 100
+    assert RealityEngine().skill_evidence(user, role(required_skills=["Python"], preferred_skills=[]), normalization=False, proficiency=True)["skill_match"] == 25
+
+
+def test_proficiency_flag_and_baseline_components_change_scores():
+    beginner = identity(skills={"Python": "Beginner"}, career_interests=[])
+    expert = identity(skills={"Python": "Expert"}, career_interests=[])
+    target = role(role_name="Test Analyst", required_skills=["Python"], preferred_skills=[])
+    engine = RealityEngine()
+    assert engine.skill_evidence(beginner, target, proficiency=False)["skill_match"] == engine.skill_evidence(expert, target, proficiency=False)["skill_match"] == 100
+    assert RecommendationService("skill_only").evaluate_all_roles(beginner, [target])[0].component_scores == {"skill": 100.0}
+    assert RecommendationService("market_only").evaluate_all_roles(beginner, [target])[0].component_scores == {"market": 65.0}
+    assert RecommendationService("skill_market").evaluate_all_roles(beginner, [target])[0].component_scores.keys() == {"skill", "market"}
+    assert RecommendationService("skill_market_feasibility").evaluate_all_roles(beginner, [target])[0].component_scores.keys() == {"skill", "market", "timeline", "experience"}
+
+
+def test_constraints_can_be_audited_or_disabled_without_affecting_baseline_score():
+    blocked = role(networking_required="High")
+    user = identity(negative_preferences=["no_networking"])
+    assert role_violates(blocked, user.negative_preferences)[0][0] == "networking_required"
+    assert RecommendationService("full_pathfinder").evaluate_all_roles(user, [blocked])[0].hard_constraint_status == "excluded"
+    unblocked = RecommendationService("skill_only").evaluate_all_roles(user, [blocked])[0]
+    assert unblocked.hard_constraint_status == "clear"
+    baseline_without_preference = RecommendationService("skill_only").evaluate_all_roles(
+        identity(negative_preferences=[]), [blocked]
+    )[0]
+    assert unblocked.final_score == baseline_without_preference.final_score
+
+
+@pytest.mark.parametrize("preference,override", [
+    ("no_networking", {"networking_required": "High"}),
+    ("no_client_facing", {"client_interaction": "High"}),
+    ("no_travel", {"travel_required": "High"}),
+    ("no_night_shifts", {"shift_type": "Night"}),
+    ("no_heavy_coding", {"coding_intensity": 4}),
+    ("no_sales", {"role_name": "Sales Engineer", "domain": "Sales"}),
+])
+def test_every_hard_constraint_excludes_through_service(preference, override):
+    verdict = RecommendationService().evaluate_all_roles(identity(negative_preferences=[preference]), [role(**override)])[0]
+    assert verdict.hard_constraint_status == "excluded"
+
+
+def test_salesforce_is_not_a_sales_constraint_and_negative_phrases_are_respected():
+    assert role_violates(role(role_name="Salesforce Developer", domain="Platform"), ["no_sales"]) == []
 
 
 def test_learning_capacity_changes_estimated_preparation_not_skill_evidence():

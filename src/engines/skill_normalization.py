@@ -1,6 +1,7 @@
 """Pure, deterministic skill normalization for decision engines."""
 
 from dataclasses import dataclass
+import re
 from config.constants import PROFICIENCY_VALUES
 
 
@@ -21,6 +22,7 @@ class SkillNormalizer:
         "sql": ("sql", "structured query language"),
         "javascript": ("javascript", "java script", "js"),
         "c++": ("c++", "cpp", "c plus plus"),
+        "node.js": ("node js", "nodejs"),
     }
     _CATEGORIES = {
         "python": ("programming", None), "javascript": ("programming", None),
@@ -30,7 +32,7 @@ class SkillNormalizer:
     }
 
     def normalize(self, skill: str) -> NormalizedSkill:
-        cleaned = " ".join(str(skill).strip().casefold().replace("-", " ").split())
+        cleaned = " ".join(re.sub(r"[-.]", " ", str(skill).strip().casefold()).split())
         for canonical, aliases in self._ALIASES.items():
             if cleaned in aliases:
                 category, parent = self._CATEGORIES.get(canonical, ("general", None))

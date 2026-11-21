@@ -36,7 +36,7 @@ def get_market_observations(role_name):
                s.collection_date
         FROM market_observations o JOIN market_sources s ON s.source_id = o.source_id
         WHERE lower(o.role_name) = lower(?)
-        ORDER BY source_id, metric
+        ORDER BY o.source_id, o.metric
     """, (role_name,))
 
 

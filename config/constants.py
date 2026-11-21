@@ -115,16 +115,19 @@ PROFICIENCY_VALUES = {
 ROLE_SKILL_WEIGHTS = {"Core": 1.0, "Important": 0.65, "Optional": 0.25}
 
 DECISION_CONFIGURATIONS = {
-    "skill_only": {"market": False, "timeline": False, "experience": False,
+    "skill_only": {"skill": True, "market": False, "timeline": False, "experience": False,
                    "normalization": False, "proficiency": False, "constraints": False,
                    "interest": False, "context": False},
-    "skill_market": {"market": True, "timeline": False, "experience": False,
+    "market_only": {"skill": False, "market": True, "timeline": False, "experience": False,
+                    "normalization": False, "proficiency": False, "constraints": False,
+                    "interest": False, "context": False},
+    "skill_market": {"skill": True, "market": True, "timeline": False, "experience": False,
                      "normalization": True, "proficiency": False, "constraints": False,
                      "interest": False, "context": False},
-    "skill_market_feasibility": {"market": True, "timeline": True, "experience": True,
+    "skill_market_feasibility": {"skill": True, "market": True, "timeline": True, "experience": True,
                                   "normalization": True, "proficiency": True, "constraints": False,
                                   "interest": False, "context": False},
-    "full_pathfinder": {"market": True, "timeline": True, "experience": True,
+    "full_pathfinder": {"skill": True, "market": True, "timeline": True, "experience": True,
                         "normalization": True, "proficiency": True, "constraints": True,
                         "interest": True, "context": True},
 }

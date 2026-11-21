@@ -31,11 +31,9 @@ class RecommendationService:
         self.configuration = DECISION_CONFIGURATIONS[configuration]
         self.constraint_filter = HardConstraintFilter()
 
-    def evaluate_role(self,
-    user: CareerIdentity,
-    role: CareerRole):
-        
-        evidence = self.reality_engine.evaluate(user,role)
+    def evaluate_role(self, user: CareerIdentity, role: CareerRole):
+        """Low-level diagnostic evaluation; callers needing constraints use recommend/evaluate_all_roles."""
+        evidence = self.reality_engine.evaluate(user, role, self.configuration)
         verdict = self.verdict_engine.generate_verdict(role.role_name,evidence)
 
         return verdict
@@ -110,8 +108,10 @@ class RecommendationService:
             "context": 100.0,
         }
         enabled = {
-            "skill": True, "interest": True, "market": self.configuration["market"],
-            "timeline": self.configuration["timeline"], "experience": self.configuration["experience"], "context": True,
+            "skill": self.configuration.get("skill", True),
+            "interest": self.configuration["interest"], "market": self.configuration["market"],
+            "timeline": self.configuration["timeline"], "experience": self.configuration["experience"],
+            "context": self.configuration["context"],
         }
         weights = {name: weight for name, weight in SCORING_WEIGHTS.items() if enabled[name]}
         verdict.component_scores = {name: round(components[name], 2) for name in weights}

@@ -122,6 +122,11 @@ def test_extracts_negative_preference_variations(text, expected):
     assert set(ContextExtractor().extract(text)["negative_preferences"]) == expected
 
 
+def test_positive_travel_and_networking_language_does_not_create_hard_preferences():
+    assert ContextExtractor().extract("I accept frequent travel and want heavy networking work.")["negative_preferences"] == []
+    assert ContextExtractor().extract("I do not want shift work.")["negative_preferences"] == ["no_night_shifts"]
+
+
 def test_missing_information_remains_missing_and_uses_existing_clarification():
     context = ContextEngine().understand("I am a BTech student in final year with Python.")
 
