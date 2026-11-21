@@ -433,15 +433,15 @@ class ContextExtractor:
         lowered = text.lower()
 
         negative_patterns = {
-            "no_networking": ["no networking", "avoid networking", "don't want networking", "do not want networking", "don't like networking", "do not like networking", "heavy networking"],
+            "no_networking": ["no networking", "avoid networking", "don't want networking", "do not want networking", "don't like networking", "do not like networking"],
             "no_client_facing": ["no client-facing", "no client facing", "avoid client-facing", "avoid client facing", "non-client-facing", "non client facing"],
-            "no_travel": ["no travel", "avoid travel", "don't want to travel", "do not want to travel", "frequent travel"],
-            "no_night_shifts": ["no night shift", "no night shifts", "avoid night shifts", "don't want night shifts", "do not want night shifts"],
+            "no_travel": ["no travel", "avoid travel", "don't want to travel", "do not want to travel"],
+            "no_night_shifts": ["no night shift", "no night shifts", "no shift work", "avoid night shifts", "avoid shift work", "don't want night shifts", "don't want shift work", "do not want night shifts", "do not want shift work"],
             "no_heavy_coding": ["no heavy coding", "avoid heavy coding", "don't want coding", "do not want coding"],
         }
 
         if re.search(r"\b(?:no|avoid|don't want|do not want)\s+sales\b", lowered):
-            information["negative_preferences"].append("no_client_facing")
+            information["negative_preferences"].append("no_sales")
 
         if re.search(
             r"\b(?:don't want|do not want|avoid)\s+(?:\w+\s+){0,4}"

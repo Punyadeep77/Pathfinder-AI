@@ -1,5 +1,7 @@
 from src.models.career_identity import CareerIdentity
 from src.models.career_role import CareerRole
+from config.constants import PROFICIENCY_VALUES, ROLE_SKILL_WEIGHTS
+from src.engines.skill_normalization import SkillNormalizer
 
 class RealityEngine:
     """
@@ -7,34 +9,58 @@ class RealityEngine:
     produces evidence-based readiness metrics.
     """
 
+    def skill_evidence(self, user: CareerIdentity, role: CareerRole, *, normalization: bool = True, proficiency: bool = True) -> dict:
+        """Weighted compatibility: required skills are Core, preferred are Optional."""
+        requirements = [(skill, "Core") for skill in role.required_skills] + [
+            (skill, "Optional") for skill in role.preferred_skills
+        ]
+        total = sum(ROLE_SKILL_WEIGHTS[importance] for _, importance in requirements)
+        matched, partial, missing, core_missing, optional_missing = [], [], [], [], []
+        earned = 0.0
+        skills = SkillNormalizer().merge_profile_skills(user.skills, enabled=normalization)
+        for skill, importance in requirements:
+            lookup = SkillNormalizer().normalize(skill).canonical_name if normalization else " ".join(skill.strip().casefold().split())
+            level = skills.get(lookup)
+            weight = ROLE_SKILL_WEIGHTS[importance]
+            if level is None:
+                missing.append(skill)
+                (core_missing if importance == "Core" else optional_missing).append(skill)
+                continue
+            value = PROFICIENCY_VALUES.get(level, PROFICIENCY_VALUES["Unknown"]) if proficiency else 1.0
+            earned += weight * value
+            (matched if value >= 0.75 else partial).append(skill)
+        return {
+            "skill_match": round(earned / total * 100, 2) if total else 0.0,
+            "matched_skills": matched, "partially_matched_skills": partial,
+            "missing_skills": missing, "core_missing_skills": core_missing,
+            "optional_missing_skills": optional_missing,
+        }
+
     def calculate_skill_match(self,
     user: CareerIdentity,
     role: CareerRole) -> float:
-        required = role.required_skills
-        matched = 0
-        for skill in required:
-            if user.has_skill(skill):
-                matched += 1
-        if not required:
-            return 0.0
-        return round(
-            (matched / len(required)) * 100,2)
+        return self.skill_evidence(user, role)["skill_match"]
     
 
     def missing_skills(self,
     user: CareerIdentity,
     role: CareerRole)-> list[str]:
-        missing = []
-        for skill in role.required_skills:
-            if not user.has_skill(skill):
-                missing.append(skill)
-        return missing
+        return self.skill_evidence(user, role)["missing_skills"]
+
+    def estimated_preparation_months(self, user: CareerIdentity, role: CareerRole, options: dict | None = None) -> int:
+        """Adjust controlled baseline preparation time for real skill deficits and capacity."""
+        options = options or {}
+        evidence = self.skill_evidence(user, role, normalization=options.get("normalization", True), proficiency=options.get("proficiency", True))
+        deficit = len(evidence["core_missing_skills"]) + 0.5 * len(evidence["partially_matched_skills"])
+        capacity_factor = 1.25 if user.learning_hours_week < 8 else 0.85 if user.learning_hours_week >= 20 else 1.0
+        experience_factor = 0.85 if user.experience_years >= 1 else 1.0
+        return max(1, round((role.preparation_months + deficit) * capacity_factor * experience_factor))
     
 
     def timeline_assessments(
         self,
         user: CareerIdentity,
-        role: CareerRole,
+        role: CareerRole, options: dict | None = None,
     ) -> list[dict]:
         """Evaluate every stated timeline without collapsing contextual ones."""
         windows = user.timelines or [
@@ -49,17 +75,18 @@ class RealityEngine:
         for window in windows:
             minimum = int(window["minimum_months"])
             maximum = int(window["maximum_months"])
+            required_months = self.estimated_preparation_months(user, role, options)
             assessments.append(
                 {
                     "context": window["context"],
                     "minimum_months": minimum,
                     "maximum_months": maximum,
-                    "timeline_feasible": minimum >= role.preparation_months,
+                    "timeline_feasible": maximum >= required_months,
                     "timeline_gap_months": max(
-                        0, role.preparation_months - maximum
+                        0, required_months - maximum
                     ),
                     "timeline_match_score": self._timeline_match_score(
-                        maximum, role.preparation_months
+                        maximum, required_months
                     ),
                 }
             )
@@ -75,7 +102,7 @@ class RealityEngine:
     def timeline_gap_months(
     self,
     user: CareerIdentity,
-    role: CareerRole) -> int:
+        role: CareerRole, options: dict | None = None) -> int:
         """
         Returns the number of additional months required
         beyond the user's available preparation timeline.
@@ -83,14 +110,14 @@ class RealityEngine:
 
         return min(
             assessment["timeline_gap_months"]
-            for assessment in self.timeline_assessments(user, role)
+            for assessment in self.timeline_assessments(user, role, options)
         )
 
 
     def timeline_match_score(
         self,
         user: CareerIdentity,
-        role: CareerRole) -> float:
+        role: CareerRole, options: dict | None = None) -> float:
         """
         Calculates how well the user's available timeline
         matches the role's preparation requirement.
@@ -101,18 +128,18 @@ class RealityEngine:
 
         return max(
             assessment["timeline_match_score"]
-            for assessment in self.timeline_assessments(user, role)
+            for assessment in self.timeline_assessments(user, role, options)
         )
 
 
     def timeline_feasible(
         self,
         user: CareerIdentity,
-        role: CareerRole) -> bool:
+        role: CareerRole, options: dict | None = None) -> bool:
 
         return any(
             assessment["timeline_feasible"]
-            for assessment in self.timeline_assessments(user, role)
+            for assessment in self.timeline_assessments(user, role, options)
         )
 
 
@@ -190,38 +217,18 @@ class RealityEngine:
 
         return 0.0
 
-    def negative_preference_conflicts(self, user: CareerIdentity, role: CareerRole) -> list[str]:
-        """Return fundamental user/role conflicts, not small score penalties."""
-        conflicts = []
-        high_or_medium = {"medium", "high", "yes"}
-
-        for preference in user.negative_preferences:
-            if preference == "no_networking" and role.networking_required.lower() in high_or_medium:
-                conflicts.append("Requires meaningful networking")
-            elif preference == "no_client_facing" and role.client_interaction.lower() in high_or_medium:
-                conflicts.append("Requires client-facing work")
-            elif preference == "no_travel" and role.travel_required.lower() in high_or_medium:
-                conflicts.append("Requires travel")
-            elif preference == "no_night_shifts" and role.shift_type.lower() != "day":
-                conflicts.append("May require non-day shifts")
-            elif preference == "no_heavy_coding" and role.coding_intensity >= 4:
-                conflicts.append("Requires heavy coding")
-            elif role.has_characteristic(preference):
-                conflicts.append(f"Conflicts with preference: {preference}")
-
-        return conflicts
-
-
     def evaluate(self,
     user: CareerIdentity,
-    role: CareerRole) -> dict:        
+    role: CareerRole, options: dict | None = None) -> dict:
+        options = options or {}
        
-        skill_match = self.calculate_skill_match(user,role)
-        missing = self.missing_skills(user,role)
-        timeline = self.timeline_feasible(user,role)
-        timeline_gap = self.timeline_gap_months(user, role)
-        timeline_score = self.timeline_match_score(user, role)
-        timeline_assessments = self.timeline_assessments(user, role)
+        skill_evidence = self.skill_evidence(user, role, normalization=options.get("normalization", True), proficiency=options.get("proficiency", True))
+        skill_match = skill_evidence["skill_match"]
+        missing = skill_evidence["missing_skills"]
+        timeline = self.timeline_feasible(user,role, options)
+        timeline_gap = self.timeline_gap_months(user, role, options)
+        timeline_score = self.timeline_match_score(user, role, options)
+        timeline_assessments = self.timeline_assessments(user, role, options)
         experience = self.experience_match(user,role)
         experience_gap = self.experience_gap_years(user, role)
         market_demand = self.market_demand(role)
@@ -231,7 +238,6 @@ class RealityEngine:
         salary = self.salary_range(role)
         portfolio = self.portfolio_required(role)
         interest_match = self.career_interest_match(user,role)
-        negative_conflicts = self.negative_preference_conflicts(user, role)
 
         return {
             "skill_match": skill_match,
@@ -249,7 +255,9 @@ class RealityEngine:
             "average_salary_lpa": salary,
             "portfolio_required": portfolio,
             "career_interest_match": interest_match,
-            "negative_preference_conflict": bool(negative_conflicts),
-            "negative_preference_conflicts": negative_conflicts,
+            "negative_preference_conflict": False,
+            "negative_preference_conflicts": [],
+            **skill_evidence,
+            "estimated_preparation_months": self.estimated_preparation_months(user, role, options),
         }
             

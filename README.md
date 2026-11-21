@@ -57,12 +57,13 @@ Current Status
 | Area | Status | Notes |
 | --- | --- | --- |
 | Natural-language input | Implemented+verified | Regex/CSV-vocabulary extraction, user-type detection, and targeted clarification; branch parsing and multiple timelines have confirmed gaps. |
-| Career Identity, Reality, Verdict | Implemented+verified | Rule-based evidence and ranking; skill matching is exact and proficiency is ignored. |
+| Career Identity, Reality, Verdict | Implemented+verified | Rule-based evidence and ranking; aliases normalize before proficiency-aware matching and hard exclusions precede ranking. |
 | Negative preferences | Implemented+verified | Five structured negative preferences can exclude a conflicting role from primary recommendations. |
 | Seed data | Implemented+verified | 29 roles (24 IT, 5 manufacturing/engineering) and 101 skills; market values are seed values. |
 | ETL → SQLite | Implemented+verified | `pipeline.py` completed in a throwaway copy. |
 | Streamlit UI/dashboard | Implemented+verified | Guest demo entry, conversational clarification, deterministic analysis/results, primary recommendation evidence and compact exploration are covered by AppTest. Server binding remains environment-limited in this sandbox. |
-| Scraper, Update Market Data, analytics/ML, LLM provider | Not implemented | No live market-data or provider integration. |
+| Optional empirical market ingestion | Implemented+verified | Validates and aggregates the supplied tech-job CSV into SQLite observations; no scraping or automatic updates. |
+| Scraper, analytics/ML, LLM provider | Not implemented | No live collection or provider integration. |
 
 Data provenance is limited: source URLs, licenses, raw source files, and supplied dates are unknown or unavailable in the repository. See [MARKET_DATA.md](docs/MARKET_DATA.md).
 Known limitations (kept honest)

@@ -113,7 +113,7 @@ def test_contextual_timeline_satisfies_clarification_and_reaches_reality_engine(
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("I don't want sales or night shifts.", {"no_client_facing", "no_night_shifts"}),
+        ("I don't want sales or night shifts.", {"no_sales", "no_night_shifts"}),
         ("I don't like networking and prefer non-client-facing work.", {"no_networking", "no_client_facing"}),
     ],
 )

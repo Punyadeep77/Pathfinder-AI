@@ -11,7 +11,7 @@ Natural-language input → ContextExtractor → UserContext → targeted clarifi
 → evidence-only discussion
 ```
 
-`ContextEngine` builds a `CareerIdentity` only after applicable required constraints are available. `RecommendationService` loads roles from SQLite, evaluates each role, ranks results, and separates Highly Recommended or Recommended verdicts from exploration. The local discussion service answers only from selected verdict evidence.
+`ContextEngine` builds a `CareerIdentity` only after applicable required constraints are available. `RecommendationService` loads controlled roles from SQLite, runs a separate hard-constraint filter before ranking, evaluates surviving roles, and separates recommendations, exploration, and exclusions. It produces deterministic components, confidence, evidence completeness, uncertainty, counterfactuals, and a best realistic alternative. The local discussion service answers only from selected verdict evidence.
 
 ## Layering and LLM boundary
 
@@ -26,7 +26,7 @@ Source → Collection → Raw → Validate → Clean → Normalize → DB
 → Analytics / ML → Decision engines
 ```
 
-The implemented seed path is `scripts/generate_seed_dataset.py` / `scripts/generate_skill_taxonomy.py` → `ETLPipeline` (validate, preprocess, CSV) → `create_database` → `DatabaseLoader`. Collection, raw-source ingestion, analytics/ML, versioning, staging, and fallback are not implemented.
+The implemented controlled-data path is `scripts/generate_seed_dataset.py` / `scripts/generate_skill_taxonomy.py` → `ETLPipeline` (validate, preprocess, CSV) → `create_database` → `DatabaseLoader`. The separate opt-in empirical path is `resource/indian_tech_jobs_2026.csv` → `TechMarketPipeline` validation/aggregation → `market_sources` + `market_observations`. Collection, staging/atomic promotion, fallback, and ML remain unimplemented.
 
 ## Module map
 

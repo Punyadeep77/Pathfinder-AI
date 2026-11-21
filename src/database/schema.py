@@ -14,6 +14,7 @@ def create_database():
     logger.info("Creating database schema...")
     try:
         conn = sqlite3.connect(DATABASE_PATH)
+        conn.execute("PRAGMA foreign_keys = ON")
         cursor = conn.cursor()
 
         cursor.execute("""
@@ -114,6 +115,58 @@ def create_database():
             FOREIGN KEY(role_id) REFERENCES roles(role_id)
         )
         """)
+
+        # Controlled role knowledge remains separate from refreshable empirical evidence.
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS market_sources (
+            source_id TEXT PRIMARY KEY,
+            source_name TEXT NOT NULL,
+            source_url TEXT, collection_date TEXT, dataset_version TEXT,
+            geography TEXT, sample_size INTEGER, methodology TEXT,
+            license_notes TEXT, provenance_status TEXT NOT NULL
+        )
+        """)
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS market_observations (
+            observation_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            role_name TEXT NOT NULL, source_id TEXT NOT NULL, metric TEXT NOT NULL,
+            value REAL NOT NULL, geography TEXT, collected_at TEXT,
+            dataset_version TEXT, sample_size INTEGER,
+            UNIQUE(role_name, source_id, metric, geography),
+            FOREIGN KEY(source_id) REFERENCES market_sources(source_id)
+        )
+        """)
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS market_role_mapping (
+            mapping_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id TEXT NOT NULL,
+            raw_role_title TEXT NOT NULL,
+            normalized_raw_title TEXT NOT NULL,
+            canonical_role_id INTEGER NOT NULL,
+            mapping_method TEXT NOT NULL CHECK(mapping_method IN ('exact', 'manual_alias', 'reviewed_fuzzy')),
+            confidence REAL NOT NULL CHECK(confidence >= 0 AND confidence <= 1),
+            review_status TEXT NOT NULL CHECK(review_status IN ('approved', 'pending', 'rejected')),
+            dataset_version TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(source_id, normalized_raw_title, dataset_version),
+            FOREIGN KEY(source_id) REFERENCES market_sources(source_id),
+            FOREIGN KEY(canonical_role_id) REFERENCES roles(role_id)
+        )
+        """)
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS market_ingestion_runs (
+            run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_id TEXT NOT NULL, dataset_version TEXT NOT NULL,
+            run_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, accepted_rows INTEGER NOT NULL,
+            rejected_rows INTEGER NOT NULL, mapped_rows INTEGER NOT NULL,
+            unmapped_rows INTEGER NOT NULL, validation_status TEXT NOT NULL,
+            FOREIGN KEY(source_id) REFERENCES market_sources(source_id)
+        )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_market_observations_role ON market_observations(role_name)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_market_observations_source_metric ON market_observations(source_id, metric)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_market_mapping_lookup ON market_role_mapping(source_id, normalized_raw_title, review_status)")
 
         conn.commit()
 

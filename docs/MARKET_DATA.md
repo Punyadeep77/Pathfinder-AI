@@ -1,6 +1,12 @@
 # Pathfinder AI — Market Data
 
-Purpose: Record provenance and limits for datasets used by the current seed data.
+Purpose: Record provenance and limits for controlled seed data and optional empirical evidence.
+
+## Implemented empirical ingestion
+
+`resource/` is a staging area, not a production database. The explicit `python -m scripts.ingest_market_data` command currently validates and aggregates only `indian_tech_jobs_2026.csv` into provenance-bearing `market_sources` and `market_observations` tables. It records posting count, fresher-friendly share, median experience, disclosed-salary median (only when at least five values are disclosed), and work-mode shares. It rejects duplicate posting IDs, blank role names, and negative salary/experience values. Controlled role definitions are never overwritten.
+
+The source's exact Kaggle version, license, and collection metadata remain unverified, so its provenance status is `partial`. The local `scraped_at` value, rather than the filename, is the only available collection-date signal.
 
 The repository contains seed data only. No source URL, license/terms, supplied date, or raw third-party file is documented in the repository. The raw files mentioned by the seed-generator comment are outside the repository, so their contents and the calculation used for each derived salary cannot be independently reproduced here.
 
@@ -20,3 +26,11 @@ The repository contains seed data only. No source URL, license/terms, supplied d
 For those five roles, `average_salary_lpa` and the stated skills are the only fields identified by the generator comment as derived. The generator hand-sets `market_demand_score`, `growth_score`, `competition_score`, `automation_risk_score`, and `preparation_months` (as well as the work-characteristic fields). These values are seed values, not live market measurements.
 
 To reproduce generated seed records, run `python pipeline.py` only in a throwaway copy: it regenerates `data/seed/`, `data/processed/`, and `data/database/`. Reproducing the underlying third-party-derived values requires the missing raw files and transformation method; both are TBD.
+
+| Local file(s) | Source | Intended Pathfinder use | Status / caution |
+|---|---|---|---|
+| `skills-2026-overall.csv`, `skills-2026-by-role.csv`, `ai-2026-by-seniority.csv` | [Hugging Face: Qarera skills dataset](https://huggingface.co/datasets/yash2111/most-in-demand-skills-2026) | Skill-demand evidence, role-skill dashboards, AI-demand analysis | CC BY 4.0; cite Qarera/Zenodo DOI; external benchmark, not automatically Indian-market evidence |
+| `indian-job-market-dataset-2025.xlsx` | [Kaggle dataset](https://www.kaggle.com/datasets/shivamshrivastava21/indian-job-market-dataset-2025-2026) | Indian role, skill, salary, experience, and location aggregates | Record dataset version/download date and confirm license before publication |
+| `Indian_Fresher_Salary_Skills_2025.csv` | [Kaggle dataset](https://www.kaggle.com/datasets/ankushnarwade/indian-fresher-salary-and-skill-trends-2025) | Fresher-oriented salary, skill, and offer analysis | Validate city/state and salary consistency before using as evidence |
+| `job_market_india.csv` | [Kaggle dataset](https://www.kaggle.com/datasets/kapoorprakhar/india-job-market-and-salary-dataset) | Exploratory salary and location analysis | Missing salary values must stay missing; do not invent/impute them |
+| `indian_tech_jobs_2026.csv` | [Kaggle dataset](https://www.kaggle.com/datasets/shree0910/india-tech-job-market-2026-23k-records) | Indian tech-role demand, skills, work mode, fresher opportunity | Data itself says it was scraped on 2025-06-10, so display that field rather than trusting the filename’s “2026” |

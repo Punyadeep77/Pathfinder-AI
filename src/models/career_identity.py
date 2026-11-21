@@ -38,10 +38,17 @@ class CareerIdentity:
         return len(self.skills)
 
     def has_skill(self, skill_name: str) -> bool:
-        return skill_name in self.skills
+        from src.engines.skill_normalization import SkillNormalizer
+        normalizer = SkillNormalizer()
+        return any(normalizer.same_skill(skill_name, known) for known in self.skills)
 
     def get_skill_level(self, skill_name: str) -> str | None:
-        return self.skills.get(skill_name)
+        from src.engines.skill_normalization import SkillNormalizer
+        normalizer = SkillNormalizer()
+        for known, level in self.skills.items():
+            if normalizer.same_skill(skill_name, known):
+                return level
+        return None
 
     def experience_gap_years(self, role) -> float:
         return max(0.0, role.minimum_experience_years - self.experience_years)

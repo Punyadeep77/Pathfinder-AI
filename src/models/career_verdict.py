@@ -33,9 +33,22 @@ class CareerVerdict:
     limitations: List[str] = field(default_factory=list)
     reasons: List[str] = field(default_factory=list)
     risks: List[str] = field(default_factory=list)
+    matched_skills: List[str] = field(default_factory=list)
+    partially_matched_skills: List[str] = field(default_factory=list)
+    core_missing_skills: List[str] = field(default_factory=list)
+    optional_missing_skills: List[str] = field(default_factory=list)
+    component_scores: dict[str, float] = field(default_factory=dict)
+    hard_constraint_status: str = "clear"
+    exclusion_reasons: List[str] = field(default_factory=list)
+    confidence: str = "Low"
+    evidence_completeness: float = 0.0
+    uncertainty: List[str] = field(default_factory=list)
+    market_evidence: List[dict[str, Any]] = field(default_factory=list)
+    counterfactuals: List[str] = field(default_factory=list)
+    best_alternative: str | None = None
 
     def is_recommended(self) -> bool:
-        return self.verdict in ("Highly Recommended","Recommended")
+        return self.hard_constraint_status != "excluded" and self.verdict in ("Highly Recommended","Recommended")
     
     def total_missing_skills(self) -> int:
         return len(self.missing_skills)

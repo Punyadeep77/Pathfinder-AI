@@ -44,6 +44,10 @@ def _evidence(view: VerdictView, primary: bool) -> None:
         if view.missing_skills: st.markdown("**Missing skills**"); st.write(" · ".join(view.missing_skills))
         if view.portfolio_required: st.write(f"Portfolio requirement: {view.portfolio_required}")
         if view.limitations or view.risks: st.markdown("**Limitations and risks**"); st.write("\n".join(f"• {item}" for item in (*view.limitations, *view.risks)))
+        st.markdown("**Decision quality**")
+        st.write(f"Confidence: {view.confidence} · Evidence completeness: {view.evidence_completeness:g}%")
+        if view.counterfactuals: st.markdown("**What would change the verdict?**"); st.write("\n".join(f"• {item}" for item in view.counterfactuals))
+        if view.best_alternative: st.write(f"Best realistic alternative: {view.best_alternative}")
 
 
 def render_primary(verdicts: list) -> None:
@@ -70,6 +74,17 @@ def render_exploration(verdicts: list) -> None:
         with st.container(border=True): st.subheader(view.role_name); st.caption(view.verdict.upper()); st.write(view.short_explanation); _evidence(view, primary=False)
     if len(verdicts) > limit and not st.session_state.get("show_all_exploration") and st.button("Show more options"):
         st.session_state.show_all_exploration = True; st.rerun()
+
+
+def render_excluded(verdicts: list) -> None:
+    if not verdicts:
+        return
+    st.markdown("## Excluded careers")
+    st.caption("These paths were excluded before ranking because they conflict with your stated hard preferences.")
+    for verdict in verdicts:
+        with st.container(border=True):
+            st.subheader(verdict.role_name)
+            st.write("\n".join(f"• {reason}" for reason in verdict.exclusion_reasons))
 
 
 def _detail_list(label: str, values: tuple[str, ...]) -> None:

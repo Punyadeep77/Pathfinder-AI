@@ -1,16 +1,18 @@
-import ast
 from config.logging_config import get_logger
+from config.constants import DECISION_CONFIGURATIONS, SCORING_WEIGHTS
 
 from src.exceptions.recommendation_exceptions import (
     RecommendationError,
 )
 from src.engines.reality.reality_engine import RealityEngine
 from src.engines.verdict.verdict_engine import VerdictEngine
+from src.engines.constraint_filter import HardConstraintFilter
 
 from src.models.career_identity import CareerIdentity
 from src.models.career_role import CareerRole
 
 from src.database.models import get_all_roles
+from src.database.models import get_market_observations, maximum_posting_count
 
 logger = get_logger(__name__)
 
@@ -21,9 +23,13 @@ class RecommendationService:
     Coordinates the Reality Engine and Verdict Engine
     to evaluate multiple careers and return ranked results.
     """
-    def __init__(self):
+    def __init__(self, configuration: str = "full_pathfinder"):
         self.reality_engine = RealityEngine()
         self.verdict_engine = VerdictEngine()
+        if configuration not in DECISION_CONFIGURATIONS:
+            raise ValueError(f"Unknown decision configuration: {configuration}")
+        self.configuration = DECISION_CONFIGURATIONS[configuration]
+        self.constraint_filter = HardConstraintFilter()
 
     def evaluate_role(self,
     user: CareerIdentity,
@@ -40,18 +46,37 @@ class RecommendationService:
         results = []
 
         for role in roles:
+            exclusions = self.constraint_filter.exclusions(user, role) if self.configuration["constraints"] else []
             verdict = self.evaluate_role(user, role)
-            verdict.final_score = self.calculate_final_score(verdict)
-            if verdict.verdict == "Not Recommended Currently" and any(
-                "Requires" in risk or "Conflicts with preference" in risk
-                for risk in verdict.risks
-            ):
+            if exclusions:
+                verdict.hard_constraint_status = "excluded"
+                verdict.exclusion_reasons = [item.reason for item in exclusions]
+                verdict.risks.extend(verdict.exclusion_reasons)
+                verdict.verdict = "Not Recommended Currently"
                 verdict.final_score = 0.0
+            else:
+                self._apply_empirical_market_evidence(verdict)
+                verdict.final_score = self.calculate_final_score(verdict)
+            self._attach_evidence_quality(verdict)
             results.append(verdict)
 
         results.sort(key=lambda verdict: verdict.final_score,reverse=True)
         
         return results
+
+    @staticmethod
+    def _apply_empirical_market_evidence(verdict):
+        """Use aggregated observations only when the optional market tables exist."""
+        try:
+            observations = get_market_observations(verdict.role_name)
+            verdict.market_evidence = [dict(row) for row in observations]
+            posting = next((float(row["value"]) for row in observations if row["metric"] == "posting_count"), None)
+            maximum = maximum_posting_count() if posting is not None else None
+            if posting is not None and maximum:
+                verdict.market_demand_score = round(posting / maximum * 100, 2)
+        except Exception:
+            # Optional evidence must never make the controlled-data workflow fail.
+            verdict.uncertainty.append("Empirical market observations are not loaded; controlled reference data is used.")
 
     @staticmethod
     def split_primary_and_exploration(recommendations):
@@ -67,39 +92,57 @@ class RecommendationService:
         )[:MAX_PRIMARY_RECOMMENDATIONS]
         exploration = [
             verdict for verdict in recommendations
-            if not verdict.is_recommended()
+            if not verdict.is_recommended() and verdict.hard_constraint_status != "excluded"
         ]
         return primary, exploration
+
+    @staticmethod
+    def excluded(recommendations):
+        return [item for item in recommendations if item.hard_constraint_status == "excluded"]
     
     def calculate_final_score(self, verdict):
-        score = 0.0
+        components = {
+            "skill": verdict.skill_match,
+            "interest": verdict.career_interest_match,
+            "market": (verdict.market_demand_score + verdict.growth_score + (100 - verdict.competition_score) + (100 - verdict.automation_risk_score)) / 4,
+            "timeline": verdict.timeline_match_score,
+            "experience": 100.0 if verdict.experience_match else max(0.0, 100 - verdict.experience_gap_years * 25),
+            "context": 100.0,
+        }
+        enabled = {
+            "skill": True, "interest": True, "market": self.configuration["market"],
+            "timeline": self.configuration["timeline"], "experience": self.configuration["experience"], "context": True,
+        }
+        weights = {name: weight for name, weight in SCORING_WEIGHTS.items() if enabled[name]}
+        verdict.component_scores = {name: round(components[name], 2) for name in weights}
+        return round(sum(components[name] * weight for name, weight in weights.items()) / sum(weights.values()), 2)
 
-        # Skill Match (35%)
-        score += verdict.skill_match * 0.35
+    @staticmethod
+    def _attach_evidence_quality(verdict):
+        available = [verdict.skill_match >= 0, verdict.timeline_match_score >= 0,
+                     bool(verdict.market_evidence), verdict.average_salary_lpa > 0,
+                     verdict.experience_gap_years >= 0]
+        verdict.evidence_completeness = round(sum(available) / len(available) * 100, 1)
+        verdict.confidence = "High" if verdict.evidence_completeness >= 80 else "Medium" if verdict.evidence_completeness >= 60 else "Low"
+        if not verdict.market_evidence:
+            verdict.uncertainty.append("No empirical market observation is available for this role; controlled reference data is used.")
 
-        # Career Interest Alignment (15%)
-        score += verdict.career_interest_match * 0.15
-
-        # Market Demand (15%)
-        score += verdict.market_demand_score * 0.15
-
-        # Growth (10%)
-        score += verdict.growth_score * 0.10
-
-        # Timeline Match (10%)
-        score += verdict.timeline_match_score * 0.10
-
-        # Experience (5%)
-        if verdict.experience_match:
-            score += 5
-
-        # Competition (5%)
-        score += (100 - verdict.competition_score) * 0.05
-
-        # Automation Risk (5%)
-        score += (100 - verdict.automation_risk_score) * 0.05
-
-        return round(score, 2)
+    @staticmethod
+    def add_alternatives_and_counterfactuals(recommendations):
+        eligible = [item for item in recommendations if item.hard_constraint_status != "excluded"]
+        for verdict in eligible:
+            alternatives = [item for item in eligible if item is not verdict and item.timeline_feasible]
+            if alternatives:
+                best = max(alternatives, key=lambda item: item.final_score)
+                verdict.best_alternative = best.role_name
+            if verdict.core_missing_skills:
+                verdict.counterfactuals.append("Build core skills to at least Intermediate: " + ", ".join(verdict.core_missing_skills) + ".")
+            if not verdict.timeline_feasible:
+                needed = verdict.timeline_gap_months
+                verdict.counterfactuals.append(f"Add at least {needed} month(s) of preparation time.")
+            if not verdict.experience_match:
+                verdict.counterfactuals.append(f"Gain {verdict.experience_gap_years:g} year(s) of relevant experience.")
+        return recommendations
 
     def build_role(self, row):
         return CareerRole(
@@ -132,10 +175,16 @@ class RecommendationService:
             recommended_certifications=(row["recommended_certifications"] or "").split("|"),
             portfolio_required=row["portfolio_required"],
             future_growth_roles=(row["future_growth_roles"] or "").split("|"),
-            role_characteristics=(ast.literal_eval(row["role_characteristics"])
-                if row["role_characteristics"].strip().startswith("[")
-                else row["role_characteristics"].split("|")),
+            role_characteristics=self._parts(row["role_characteristics"]),
         )
+
+    @staticmethod
+    def _parts(value):
+        value = (value or "").strip()
+        if value.startswith("[") and value.endswith("]"):
+            value = value[1:-1].replace("'", "").replace('"', "")
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return [item.strip() for item in value.split("|") if item.strip()]
     
     def load_roles(self):
         rows = get_all_roles()
@@ -155,7 +204,7 @@ class RecommendationService:
 
         try:
             roles = self.load_roles()
-            recommendations = self.evaluate_all_roles(user, roles)
+            recommendations = self.add_alternatives_and_counterfactuals(self.evaluate_all_roles(user, roles))
 
             logger.info(
                 f"Generated {len(recommendations)} career recommendations."

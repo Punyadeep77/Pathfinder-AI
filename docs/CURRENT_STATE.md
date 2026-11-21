@@ -2,7 +2,7 @@
 
 Purpose: Record verified implementation status and reproducible checks.
 
-Last updated: 2026-10-02.
+Last updated: 2026-11-21.
 
 ## Implemented and verified
 
@@ -11,6 +11,9 @@ Last updated: 2026-10-02.
 - Market Explorer is implemented as a separate pre-analysis catalogue surface. It loads all roles from SQLite, derives Domain (`industry`) and Subdomain (`domain`) filters from database values, supports case-insensitive career-name search, and exposes available role details without recommendation logic.
 - SQLite schema creation, seed generation, validation/preprocessing, and loading are implemented. The throwaway-copy pipeline completed with 29 role rows and 101 skill rows.
 - Rule-based Reality and Verdict engines calculate skill, interest, timeline, experience, score, and risk evidence. Structured negative preferences can make a role `Not Recommended Currently`; primary recommendations are separate from exploration.
+- Skill aliases are deterministically normalized. Matching uses proficiency and distinguishes matched, partial, core-missing, and optional-missing skills.
+- A dedicated hard-constraint stage excludes conflicting roles before ranking and exposes exclusion reasons separately from exploration.
+- Opt-in tech-market ingestion validates and aggregates the supplied posting file into provenance-bearing SQLite observations.
 
 ## Partial
 
@@ -18,7 +21,8 @@ Last updated: 2026-10-02.
 - User/skill/preference/verdict tables exist in SQLite but current services do not persist to them.
 - Mechanical/manufacturing seed coverage exists (5 roles), but the dataset remains mostly technology-focused and its market fields are seed values.
 - Streamlit server binding cannot be verified in this sandbox (`PermissionError: Operation not permitted`), although `streamlit.testing.v1.AppTest` verifies guest entry, clarification, known-profile results, and exploration rendering.
-- The intended layering is partly violated: `ContextExtractor` reads seed CSV files directly, and `RecommendationService` uses `ast.literal_eval` for a legacy list representation.
+- The intended layering is partly violated: `ContextExtractor` reads seed CSV files directly.
+- Empirical evidence is exact-title matching from one supplied source; collection/version/license verification, staging/atomic promotion, and fallback remain incomplete.
 
 ## Not implemented yet
 
@@ -35,7 +39,7 @@ The following behavior was confirmed in a throwaway copy with the specified inpu
 - Inputs A and B retain only 7 months from the stated 6–7 month off-campus and 1 month on-campus timelines; the 1-month deadline is not represented separately.
 - Inputs A and B extract the TCS Ninja offer as 3.46 LPA. Code passes it to Streamlit display; the verdict engines do not use this offer in scoring.
 - For B, mechanical roles are evaluated: Graduate Engineer Trainee (Mechanical) and Mechanical Design Engineer are Neutral; Production, Quality, and Maintenance Engineer are Not Recommended Currently. No role is primary, so terminal mode displays only its all-trade-offs message; the Streamlit exploration tab lists evaluated roles.
-- Skill matching has no aliases/family matching and ignores extracted proficiency. The current data has mixed `role_characteristics` formats.
+- The current data has mixed `role_characteristics` formats. Broader skill-family/substitution relationships are not implemented.
 
 ## How to verify
 

@@ -30,6 +30,10 @@ class VerdictEngine:
         negative_preference_conflicts = evidence.get(
             "negative_preference_conflicts", []
         )
+        matched_skills = evidence.get("matched_skills", [])
+        partially_matched_skills = evidence.get("partially_matched_skills", [])
+        core_missing_skills = evidence.get("core_missing_skills", [])
+        optional_missing_skills = evidence.get("optional_missing_skills", [])
 
         strengths = []
         limitations = []
@@ -200,4 +204,6 @@ class VerdictEngine:
             limitations=limitations,
             reasons=reasons,
             risks=risks
+            ,matched_skills=matched_skills, partially_matched_skills=partially_matched_skills,
+            core_missing_skills=core_missing_skills, optional_missing_skills=optional_missing_skills,
         )

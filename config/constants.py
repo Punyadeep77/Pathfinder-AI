@@ -102,6 +102,45 @@ SKILL_LEVELS = {
     "Expert"
 }
 
+# Deterministic decision configuration.  These values are deliberately kept in
+# one place so research baselines and ablations do not change engine code.
+PROFICIENCY_VALUES = {
+    "Unknown": 0.25,
+    "Beginner": 0.25,
+    "Intermediate": 0.50,
+    "Advanced": 0.75,
+    "Expert": 1.00,
+}
+
+ROLE_SKILL_WEIGHTS = {"Core": 1.0, "Important": 0.65, "Optional": 0.25}
+
+DECISION_CONFIGURATIONS = {
+    "skill_only": {"market": False, "timeline": False, "experience": False,
+                   "normalization": False, "proficiency": False, "constraints": False,
+                   "interest": False, "context": False},
+    "skill_market": {"market": True, "timeline": False, "experience": False,
+                     "normalization": True, "proficiency": False, "constraints": False,
+                     "interest": False, "context": False},
+    "skill_market_feasibility": {"market": True, "timeline": True, "experience": True,
+                                  "normalization": True, "proficiency": True, "constraints": False,
+                                  "interest": False, "context": False},
+    "full_pathfinder": {"market": True, "timeline": True, "experience": True,
+                        "normalization": True, "proficiency": True, "constraints": True,
+                        "interest": True, "context": True},
+}
+
+EVIDENCE_COMPLETENESS_WEIGHTS = {
+    "skill": 0.20, "timeline": 0.15, "experience": 0.15, "market": 0.20,
+    "salary": 0.10, "provenance": 0.10, "mapping": 0.05, "sample": 0.05,
+}
+
+CONFIDENCE_THRESHOLDS = {"high": 85.0, "medium": 60.0}
+
+SCORING_WEIGHTS = {
+    "skill": 0.35, "interest": 0.15, "market": 0.20,
+    "timeline": 0.15, "experience": 0.10, "context": 0.05,
+}
+
 # ==========================
 # SCORE LIMITS
 # ==========================
