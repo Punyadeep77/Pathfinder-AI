@@ -139,6 +139,42 @@ def test_research_metrics_are_available_without_embedded_benchmarks():
     assert mean_reciprocal_rank([(ranking, relevant)]) == 1.0
 
 
+def test_current_metric_characterization_deduplicates_relevance_and_validates_k():
+    duplicate, relevant = ["A", "A"], {"A"}
+    assert precision_at_k(duplicate, relevant, 2) == 0.5
+    assert recall_at_k(duplicate, relevant, 2) == 1.0
+    assert ndcg_at_k(duplicate, relevant, 2) == 1.0
+    with pytest.raises(ValueError, match="positive"):
+        precision_at_k(["A"], relevant, 0)
+
+
+def test_metric_edge_cases_and_violation_rate_semantics():
+    from src.research.metrics import constraint_violation_rate
+    assert precision_at_k([], {"A"}, 3) == 0.0
+    assert precision_at_k(["A"], {"A"}, 3) == pytest.approx(1 / 3)
+    assert recall_at_k([], {"A"}, 3) == 0.0
+    assert recall_at_k(["A"], set(), 1) is None
+    assert f1_at_k(["A"], set(), 1) is None
+    assert ndcg_at_k(["A"], set(), 1) is None
+    assert ndcg_at_k(["A", "A"], {"A"}, 2) == 1.0
+    blocked = role(networking_required="High")
+    clear = role(role_id=2, networking_required="Low")
+    assert constraint_violation_rate([blocked, clear], ["no_networking"]) == 0.5
+    assert constraint_violation_rate([], ["no_networking"]) is None
+
+
+def test_constraint_violation_rate_distinguishes_constraints_off_from_full_mode():
+    from src.research.metrics import constraint_violation_rate
+    blocked = role(networking_required="High")
+    preferences = ["no_networking"]
+    off = RecommendationService("skill_only").evaluate_all_roles(identity(negative_preferences=preferences), [blocked])
+    full = RecommendationService("full_pathfinder").evaluate_all_roles(identity(negative_preferences=preferences), [blocked])
+    assert constraint_violation_rate([blocked], preferences) == 1.0
+    assert RecommendationService.excluded(full)[0].role_name == blocked.role_name
+    assert RecommendationService.split_primary_and_exploration(full)[0] == []
+    assert off[0].hard_constraint_status == "clear"
+
+
 def test_tech_market_pipeline_rejects_duplicate_postings_and_loads_observations(tmp_path):
     source = MarketSource("test", "Test", "https://example.invalid", "v1", "India")
     path = tmp_path / "jobs.csv"
