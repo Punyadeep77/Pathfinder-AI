@@ -1,6 +1,7 @@
 """Pure transformations from deterministic verdicts to rendering data."""
 
 from dataclasses import dataclass
+from typing import Iterable
 from src.models.career_verdict import CareerVerdict
 
 
@@ -13,6 +14,8 @@ class VerdictView:
     predicted_salary_lpa: float = 0.0
     salary_range_lpa: tuple[float, float] = (0.0, 0.0)
     salary_model_confidence: str = ""
+    component_scores: tuple[tuple[str, float, float], ...] = ()
+    market_dimensions: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -34,7 +37,27 @@ def verdict_view(verdict: CareerVerdict) -> VerdictView:
         verdict.confidence, verdict.evidence_completeness, tuple(verdict.counterfactuals), verdict.best_alternative,
         getattr(verdict, "predicted_salary_lpa", 0.0),
         getattr(verdict, "salary_range_lpa", (0.0, 0.0)),
-        getattr(verdict, "salary_model_confidence", ""))
+        getattr(verdict, "salary_model_confidence", ""), score_component_view(verdict), market_dimension_view(verdict))
+
+
+def score_component_view(verdict: CareerVerdict) -> tuple[tuple[str, float, float], ...]:
+    """Expose only the configured final-score components and their real weights."""
+    from config.constants import SCORING_WEIGHTS
+    labels = {"skill": "Skill", "interest": "Interest", "market": "Market", "timeline": "Timeline", "experience": "Experience", "context": "Context"}
+    return tuple((labels.get(key, key.title()), float(value), SCORING_WEIGHTS.get(key, 0.0) * 100)
+                 for key, value in verdict.component_scores.items())
+
+
+def market_dimension_view(verdict: CareerVerdict) -> tuple[tuple[str, float], ...]:
+    """Present individual evidence that feeds the aggregate market component."""
+    return (("Demand", float(verdict.market_demand_score)), ("Growth", float(verdict.growth_score)),
+            ("Competition advantage", float(100 - verdict.competition_score)),
+            ("Automation resilience", float(100 - verdict.automation_risk_score)))
+
+
+def comparison_views(verdicts: Iterable[CareerVerdict]) -> tuple[VerdictView, ...]:
+    """Convert selected evaluated careers without ranking or deciding them."""
+    return tuple(verdict_view(verdict) for verdict in verdicts)
 
 
 def career_detail_view(role) -> CareerDetailView:

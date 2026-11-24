@@ -2,12 +2,12 @@
 
 Purpose: Record verified implementation status and reproducible checks.
 
-Last updated: 2026-11-24.
+Last updated: 2026-11-25.
 
 ## Implemented and verified
 
 - Natural-language terminal and Streamlit flows use `ContextEngine` for regex- and CSV-vocabulary-based extraction, user-type detection, and one-at-a-time clarification. Common CSE Data Science wording is recognized as a specialization without a redundant branch question.
-- The Streamlit presentation layer provides branded guest entry; safe chat rendering; real clarification and analysis states; data-driven primary recommendation cards with deterministic evidence; and compact, expandable exploration cards with why-not-primary evidence. Pure verdict view models and the guest-to-results AppTest flow are covered.
+- The Streamlit presentation layer provides branded guest entry; safe chat rendering; real clarification and analysis states; data-driven primary recommendation cards with deterministic evidence; and compact, expandable exploration cards with why-not-primary evidence. It now uses the local Indigo Dye & Madder theme and exposes separate Analysis, Career Blueprint, Evidence & Chat, Compare, and Market Explorer tabs. Charts use stored verdict evidence only; the final-score chart reflects the engine's actual six configured components, while individual market dimensions remain evidence views. Pure verdict view models and the guest-to-results AppTest flow are covered.
 - Market Explorer is implemented as a separate pre-analysis catalogue surface. It loads all roles from SQLite, derives Domain (`industry`) and Subdomain (`domain`) filters from database values, supports case-insensitive career-name search, and exposes available role details without recommendation logic.
 - SQLite schema creation, seed generation, validation/preprocessing, and loading are implemented. The throwaway-copy pipeline completed with 29 role rows and 101 skill rows.
 - Rule-based Reality and Verdict engines calculate skill, interest, timeline, experience, score, and risk evidence. Structured negative preferences can make a role `Not Recommended Currently`; primary recommendations are separate from exploration.

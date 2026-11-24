@@ -1,8 +1,11 @@
 """Streamlit renderers. They consume view models and contain no decision rules."""
 
+import plotly.graph_objects as go
 import streamlit as st
 from src.presentation.branding import render_branding
-from src.presentation.view_models import VerdictView, career_detail_view, verdict_view
+from src.presentation.theme import PALETTE, plotly_template
+from src.presentation.view_models import VerdictView, career_detail_view, comparison_views, verdict_view
+from src.services.discussion_service import EvidenceDiscussionService
 
 
 def render_entry() -> str | None:
@@ -42,7 +45,7 @@ def _evidence(view: VerdictView, primary: bool) -> None:
         if view.reasons: st.markdown("**Evidence**"); st.write("\n".join(f"• {item}" for item in view.reasons))
         if view.predicted_salary_lpa > 0:
             st.markdown("**Empirical ML Salary Estimate**")
-            st.write(f"Estimated compensation: **₹{view.predicted_salary_lpa:.1f} LPA** (Range: ₹{view.salary_range_lpa[0]:.1f} – ₹{view.salary_range_lpa[1]:.1f} LPA · Confidence: {view.salary_model_confidence or 'Medium'})")
+            st.write(f"Estimated compensation: **₹{view.predicted_salary_lpa:.1f} LPA** (model range: ₹{view.salary_range_lpa[0]:.1f} – ₹{view.salary_range_lpa[1]:.1f} LPA · Confidence: {view.salary_model_confidence or 'Not available'})")
         if view.strengths: st.markdown("**Strengths**"); st.write("\n".join(f"• {item}" for item in view.strengths))
         if view.missing_skills: st.markdown("**Missing skills**"); st.write(" · ".join(view.missing_skills))
         if view.portfolio_required: st.write(f"Portfolio requirement: {view.portfolio_required}")
@@ -60,12 +63,68 @@ def render_primary(verdicts: list) -> None:
     st.write(f"Pathfinder found {len(verdicts)} strong career match{'es' if len(verdicts) != 1 else ''}.")
     for index, verdict in enumerate(verdicts, start=1):
         view = verdict_view(verdict)
-        with st.container(border=True):
-            st.caption(f"{index:02d}"); st.subheader(view.role_name); st.caption(view.verdict.upper()); st.metric("Pathfinder score", f"{view.score:.1f}")
+        with st.container(border=False):
+            badge = _verdict_style(view.verdict)
+            left, middle, right = st.columns([1, 5, 3], vertical_alignment="center")
+            with left: st.markdown(f'<div class="pf-ring">{view.score:.0f}</div>', unsafe_allow_html=True)
+            with middle:
+                st.caption(f"PRIMARY PATH · {index:02d}"); st.subheader(view.role_name)
+                st.markdown(f'<span class="pf-badge {badge}">{view.verdict}</span>', unsafe_allow_html=True)
+            with right:
+                if view.predicted_salary_lpa > 0:
+                    st.metric("Predicted compensation", f"₹{view.predicted_salary_lpa:.1f} LPA", f"{view.salary_model_confidence or 'confidence unavailable'} confidence")
+                else: st.caption("Compensation: not enough model data")
             columns = st.columns(4)
             for column, (label, value) in zip(columns, view.metrics): column.metric(label, value)
             if view.missing_skills: st.markdown("**Missing skills**"); st.write(" · ".join(view.missing_skills))
             _evidence(view, primary=True)
+
+
+def _verdict_style(verdict: str) -> str:
+    return {"Highly Recommended": "pf-ind", "Recommended": "pf-moss", "Neutral": "pf-tur", "High Risk": "pf-mad"}.get(verdict, "pf-grey")
+
+
+def render_analysis_charts(verdict) -> None:
+    """Render charts solely from a selected evaluated verdict's stored evidence."""
+    view = verdict_view(verdict)
+    st.markdown("<div class='pf-map-rule'></div>", unsafe_allow_html=True)
+    st.markdown("## Evidence map")
+    first, second = st.columns(2)
+    radar_labels = ["Skill", "Interest", "Timeline", *[item[0] for item in view.market_dimensions]]
+    radar_values = [verdict.skill_match, verdict.career_interest_match, verdict.timeline_match_score, *[item[1] for item in view.market_dimensions]]
+    with first:
+        fig = go.Figure(go.Scatterpolar(r=radar_values + radar_values[:1], theta=radar_labels + radar_labels[:1], fill="toself", line_color=PALETTE["indigo"], fillcolor="rgba(39,53,126,.18)"))
+        fig.update_layout(template=plotly_template(), title="Fit & market evidence", polar={"radialaxis": {"visible": True, "range": [0, 100], "gridcolor": PALETTE["line"]}})
+        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    with second:
+        if view.component_scores:
+            labels, values, weights = zip(*view.component_scores)
+            fig = go.Figure(go.Bar(x=[value * weight / 100 for value, weight in zip(values, weights)], y=labels, orientation="h", marker_color=PALETTE["indigo"], customdata=list(zip(values, weights)), hovertemplate="%{y}: %{customdata[0]:.0f}/100 × %{customdata[1]:.0f}%<extra></extra>"))
+            fig.update_layout(template=plotly_template(), title="Actual final-score contributions", xaxis_title="Weighted points", yaxis={"autorange": "reversed"})
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+        else: st.info("Not enough stored component evidence to chart the final score.")
+    third, fourth = st.columns(2)
+    with third:
+        if view.predicted_salary_lpa > 0 and view.salary_range_lpa[1] >= view.salary_range_lpa[0]:
+            low, high = view.salary_range_lpa
+            fig = go.Figure(go.Bar(x=[high - low], y=["Model range"], base=[low], orientation="h", marker_color=PALETTE["madder"], hovertemplate="₹" + f"{low:.1f}–{high:.1f} LPA" + "<extra></extra>"))
+            fig.add_vline(x=view.predicted_salary_lpa, line_color=PALETTE["indigo"], line_width=3)
+            fig.update_layout(template=plotly_template(), title="Predicted compensation range", xaxis_title="LPA", showlegend=False)
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+            st.caption("Range is the predictor's profile uncertainty interval; a cross-validation error band is not available at runtime.")
+        else: st.info("Not enough salary-model data for this role.")
+    with fourth:
+        available = 0
+        if st.session_state.get("context") is not None:
+            identity = st.session_state.get("identity")
+            if identity: available = identity.timeline_months * 4 * identity.learning_hours_week
+        required = max(0, available + verdict.timeline_gap_months * 4 * (st.session_state.get("identity").learning_hours_week if st.session_state.get("identity") else 0))
+        if available:
+            fig = go.Figure(go.Indicator(mode="gauge+number", value=min(100, verdict.timeline_match_score), number={"suffix": "%"}, title={"text": f"Timeline feasibility · {available} available hrs"}, gauge={"axis": {"range": [0, 100]}, "bar": {"color": PALETTE["moss"] if verdict.timeline_feasible else PALETTE["madder"]}, "steps": [{"range": [0, 50], "color": "#E7D7D0"}, {"range": [50, 100], "color": "#E4E8D9"}]}))
+            fig.update_layout(template=plotly_template())
+            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+            st.caption(f"Required preparation time is assessed by the engine; current gap: {verdict.timeline_gap_months:g} month(s).")
+        else: st.info("Timeline capacity is unavailable until an analysis is complete.")
 
 
 def render_exploration(verdicts: list) -> None:
@@ -135,7 +194,7 @@ def render_blueprint(blueprint) -> None:
     """Render the personalized learning roadmap and career blueprint."""
     if not blueprint:
         return
-    st.markdown("## 🗺️ Personalized Career Blueprint")
+    st.markdown("## Career Blueprint")
     st.caption(f"Sequenced preparation strategy for **{blueprint.role_name}** calibrated to your {blueprint.target_timeline_months}-month deadline.")
 
     columns = st.columns(3)
@@ -143,18 +202,23 @@ def render_blueprint(blueprint) -> None:
     columns[1].metric("Available Study Time", f"{blueprint.total_study_hours} hrs ({blueprint.weekly_hours_available} hrs/wk)")
     columns[2].metric("Estimated Prep Effort", f"~{blueprint.estimated_required_hours} hrs")
 
-    st.markdown("### 📅 Milestone Roadmap")
+    st.markdown("### Four-phase field plan")
     for milestone in blueprint.milestones:
         with st.expander(f"{milestone.phase_name} ({milestone.duration_weeks} weeks · ~{milestone.estimated_hours} hrs)", expanded=(milestone.phase_number == 1)):
             st.markdown(f"**Focus Skills**: {', '.join(milestone.focus_skills)}")
             st.markdown(f"**Target Deliverable**: {milestone.milestone_deliverable}")
             if milestone.suggested_project:
-                st.info(f"💡 **Milestone Project**: {milestone.suggested_project}")
+                st.info(f"Milestone project: {milestone.suggested_project}")
             st.markdown("**Actionable Objectives**:")
-            for obj in milestone.key_objectives:
-                st.write(f"• {obj}")
+            for objective_index, obj in enumerate(milestone.key_objectives):
+                key = f"blueprint_{blueprint.role_name}_{milestone.phase_number}_{objective_index}"
+                st.checkbox(obj, key=key)
 
-    tabs = st.tabs(["💼 Portfolio Strategy", "🎯 Interview Preparation", "📝 Resume Action Items", "📜 Recommended Certifications"])
+    checked = sum(bool(st.session_state.get(f"blueprint_{blueprint.role_name}_{m.phase_number}_{i}")) for m in blueprint.milestones for i, _ in enumerate(m.key_objectives))
+    total = sum(len(m.key_objectives) for m in blueprint.milestones)
+    st.progress(checked / total if total else 0, text=f"{checked} of {total} milestone actions completed")
+
+    tabs = st.tabs(["Portfolio strategy", "Interview preparation", "Resume action items", "Certifications"])
     with tabs[0]:
         for item in blueprint.portfolio_strategy:
             st.write(f"• {item}")
@@ -167,4 +231,52 @@ def render_blueprint(blueprint) -> None:
     with tabs[3]:
         for cert in blueprint.recommended_certifications:
             st.write(f"• {cert}")
+
+
+def render_discussion(verdict, user, blueprint) -> None:
+    """Render the existing grounded discussion service and visible source labels."""
+    st.markdown("## Evidence & Chat")
+    st.caption("Questions are answered from the selected verdict and local retrieved evidence. They do not change the recommendation.")
+    question = st.text_input("Ask about this career", key="discussion_question", placeholder="What should I prioritise in the first month?")
+    if st.button("Ask Pathfinder", key="ask_discussion", disabled=not question.strip()):
+        try:
+            answer = EvidenceDiscussionService().discuss(question.strip(), verdict, user, blueprint)
+            st.session_state["discussion_answer"] = answer
+        except Exception:
+            st.session_state["discussion_error"] = "Evidence discussion is unavailable right now. Your verified career result remains available."
+    if st.session_state.get("discussion_error"):
+        st.warning(st.session_state["discussion_error"])
+    answer = st.session_state.get("discussion_answer")
+    if answer:
+        if answer.generator_mode == "deterministic_fallback":
+            st.info("Offline fallback is active: Ollama was not available, so Pathfinder used its deterministic evidence template.")
+        st.markdown(answer.answer_text)
+        if answer.citations:
+            st.caption("Sources")
+            for source in answer.citations:
+                st.caption(f"Source · {source}")
+
+
+def render_compare(verdicts: list) -> None:
+    """Offer a read-only comparison of already evaluated careers."""
+    st.markdown("## Compare evaluated careers")
+    if len(verdicts) < 2:
+        st.info("At least two evaluated careers are needed for comparison.")
+        return
+    names = [item.role_name for item in verdicts]
+    selected_names = st.multiselect("Choose two or three careers", names, default=names[:min(3, len(names))], max_selections=3)
+    selected = [item for item in verdicts if item.role_name in selected_names]
+    if len(selected) < 2:
+        st.info("Select at least two careers to compare.")
+        return
+    views = comparison_views(selected)
+    st.dataframe({"Career": [v.role_name for v in views], "Verdict": [v.verdict for v in views], "Score": [v.score for v in views], "Skill match": [v.metrics[0][1] for v in views], "Timeline": [v.metrics[2][1] for v in views], "Predicted salary": [f"₹{v.predicted_salary_lpa:.1f} LPA" if v.predicted_salary_lpa else "Not enough data" for v in views]}, hide_index=True, use_container_width=True)
+    labels = ["Skill", "Interest", "Timeline", "Demand", "Growth", "Competition advantage", "Automation resilience"]
+    fig = go.Figure()
+    for item in selected:
+        dims = dict(verdict_view(item).market_dimensions)
+        values = [item.skill_match, item.career_interest_match, item.timeline_match_score, dims["Demand"], dims["Growth"], dims["Competition advantage"], dims["Automation resilience"]]
+        fig.add_trace(go.Scatterpolar(r=values + values[:1], theta=labels + labels[:1], name=item.role_name, fill="toself", opacity=.25))
+    fig.update_layout(template=plotly_template(), title="Evidence profile comparison", polar={"radialaxis": {"visible": True, "range": [0, 100], "gridcolor": PALETTE["line"]}})
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 

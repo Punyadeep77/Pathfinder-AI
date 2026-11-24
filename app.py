@@ -6,26 +6,28 @@ from src.context.context_engine import ContextEngine
 from src.exceptions.recommendation_exceptions import RecommendationError
 from src.presentation.theme import apply_theme
 from src.presentation.ui import (
-    render_analysis_state, render_blueprint, render_conversation, render_entry, render_excluded, render_exploration,
-    render_header, render_market_explorer, render_primary,
+    render_analysis_charts, render_analysis_state, render_blueprint, render_compare, render_conversation,
+    render_discussion, render_entry, render_excluded, render_exploration, render_header, render_market_explorer,
+    render_primary,
 )
 from src.services.market_explorer_service import MarketExplorerService
 from src.services.recommendation_service import RecommendationService
 
 
-st.set_page_config(page_title="Pathfinder", page_icon="🧭", layout="wide")
+st.set_page_config(page_title="Pathfinder", page_icon="P", layout="wide")
 apply_theme()
 
 
 def _initialize_state() -> None:
     defaults = {"guest_mode": False, "messages": [], "context": None,
-                "recommendations": None, "show_all_exploration": False, "screen": "analysis"}
+                "recommendations": None, "show_all_exploration": False, "screen": "analysis", "identity": None,
+                "discussion_answer": None, "discussion_error": None}
     for key, value in defaults.items():
         st.session_state.setdefault(key, value)
 
 
 def _reset() -> None:
-    for key in ("messages", "context", "recommendations", "show_all_exploration"):
+    for key in ("messages", "context", "recommendations", "show_all_exploration", "identity", "discussion_answer", "discussion_error"):
         st.session_state.pop(key, None)
     _initialize_state()
 
@@ -36,9 +38,8 @@ def _add_message(role: str, text: str) -> None:
 
 def _analyze(context) -> None:
     render_analysis_state()
-    st.session_state.recommendations = RecommendationService().recommend(
-        ContextEngine().build_identity(context)
-    )
+    st.session_state.identity = ContextEngine().build_identity(context)
+    st.session_state.recommendations = RecommendationService().recommend(st.session_state.identity)
     _add_message("assistant", "Your evidence-based career results are ready.")
 
 
@@ -102,11 +103,30 @@ if st.session_state.recommendations is None:
         st.rerun()
 else:
     primary, exploration = RecommendationService.split_primary_and_exploration(st.session_state.recommendations)
-    render_primary(primary)
-    if primary and st.session_state.context is not None:
-        user_identity = ContextEngine().build_identity(st.session_state.context)
-        blueprint = RecommendationService().generate_blueprint_for_verdict(user_identity, primary[0])
+    focus_verdict = primary[0] if primary else (exploration[0] if exploration else None)
+    blueprint = (RecommendationService().generate_blueprint_for_verdict(st.session_state.identity, focus_verdict)
+                 if focus_verdict and st.session_state.identity else None)
+    analysis_tab, blueprint_tab, evidence_tab, compare_tab, explorer_tab = st.tabs([
+        "Analysis", "Career Blueprint", "Evidence & Chat", "Compare", "Market Explorer"
+    ])
+    with analysis_tab:
+        render_primary(primary)
+        if focus_verdict:
+            render_analysis_charts(focus_verdict)
+        render_excluded(RecommendationService.excluded(st.session_state.recommendations))
+        render_exploration(exploration)
+    with blueprint_tab:
         if blueprint:
             render_blueprint(blueprint)
-    render_excluded(RecommendationService.excluded(st.session_state.recommendations))
-    render_exploration(exploration)
+        else:
+            st.info("A personalized blueprint needs at least one evaluated career and a complete profile.")
+    with evidence_tab:
+        if focus_verdict and st.session_state.identity:
+            render_discussion(focus_verdict, st.session_state.identity, blueprint)
+        else:
+            st.info("Evidence discussion becomes available after a career is evaluated.")
+    with compare_tab:
+        render_compare(st.session_state.recommendations)
+    with explorer_tab:
+        catalogue = MarketExplorerService()
+        render_market_explorer(catalogue.load_roles(), catalogue)

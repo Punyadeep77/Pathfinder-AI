@@ -2,7 +2,7 @@ from streamlit.testing.v1 import AppTest
 
 from src.context.context_engine import ContextEngine
 from src.models.career_verdict import CareerVerdict
-from src.presentation.view_models import verdict_view
+from src.presentation.view_models import comparison_views, score_component_view, verdict_view
 from src.services.recommendation_service import RecommendationService
 
 
@@ -30,6 +30,19 @@ def test_verdict_view_uses_only_verdict_evidence():
     assert view.score == 78.2
     assert view.metrics[0] == ("Skill match", "60%")
     assert view.short_explanation == "Needs a portfolio"
+
+
+def test_score_and_comparison_views_preserve_stored_verdict_evidence():
+    verdict = CareerVerdict(
+        role_name="Evidence role", skill_match=72, career_interest_match=80,
+        timeline_match_score=90, market_demand_score=65, growth_score=70,
+        competition_score=30, automation_risk_score=20, final_score=71,
+        component_scores={"skill": 72, "market": 80},
+    )
+
+    assert score_component_view(verdict) == (("Skill", 72.0, 35.0), ("Market", 80.0, 20.0))
+    view = comparison_views([verdict])[0]
+    assert view.market_dimensions == (("Demand", 65.0), ("Growth", 70.0), ("Competition advantage", 70.0), ("Automation resilience", 80.0))
 
 
 def test_guest_clarification_and_results_flow():
