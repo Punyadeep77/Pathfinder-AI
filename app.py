@@ -8,13 +8,13 @@ from src.presentation.theme import apply_theme
 from src.presentation.ui import (
     render_analysis_charts, render_analysis_state, render_blueprint, render_compare, render_conversation,
     render_discussion, render_entry, render_excluded, render_exploration, render_header, render_market_explorer,
-    render_primary,
+    render_primary, render_analysis_hero, render_profile_input,
 )
 from src.services.market_explorer_service import MarketExplorerService
 from src.services.recommendation_service import RecommendationService
 
 
-st.set_page_config(page_title="Pathfinder", page_icon="P", layout="wide")
+st.set_page_config(page_title="Pathfinder", page_icon="assets/logo/pathfinder-mark.svg", layout="wide")
 apply_theme()
 
 
@@ -90,14 +90,15 @@ if st.session_state.screen == "explorer":
         st.rerun()
     st.stop()
 
-st.markdown("# Let’s find where you actually fit.")
-st.caption("Tell me about your education, skills, experience, goals, timeline and anything you don't want in your career.")
+render_analysis_hero()
 if not st.session_state.messages:
-    st.info("Try: “I’m a third-year student with Python and SQL, and I have eight months to prepare.”")
+    st.caption("Everything stays local. Your stated constraints are treated as evidence, not as a minor preference.")
 render_conversation(st.session_state.messages)
 
 if st.session_state.recommendations is None:
-    prompt = st.chat_input("Share your current situation" if st.session_state.context is None else "Answer Pathfinder's question")
+    prompt = render_profile_input()
+    legacy_prompt = st.chat_input("Share your current situation" if st.session_state.context is None else "Answer Pathfinder's question")
+    prompt = prompt or legacy_prompt
     if prompt and prompt.strip():
         _handle_input(prompt.strip())
         st.rerun()
