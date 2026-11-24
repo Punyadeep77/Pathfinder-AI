@@ -61,6 +61,9 @@ data/processed/
 # Raw scraped datasets
 data/raw/
 
+# Staged external datasets (do not publish to GitHub)
+resource/
+
 # IDE
 .idea/
 

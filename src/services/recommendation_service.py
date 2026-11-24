@@ -10,9 +10,11 @@ from src.engines.constraint_filter import HardConstraintFilter
 
 from src.models.career_identity import CareerIdentity
 from src.models.career_role import CareerRole
+from src.models.career_verdict import CareerVerdict
 
 from src.database.models import get_all_roles
 from src.database.models import get_market_observations, maximum_posting_count
+from src.ml.salary_predictor import SalaryPredictor
 
 logger = get_logger(__name__)
 
@@ -30,6 +32,7 @@ class RecommendationService:
             raise ValueError(f"Unknown decision configuration: {configuration}")
         self.configuration = DECISION_CONFIGURATIONS[configuration]
         self.constraint_filter = HardConstraintFilter()
+        self.salary_predictor = None
 
     def evaluate_role(self, user: CareerIdentity, role: CareerRole):
         """Low-level diagnostic evaluation; callers needing constraints use recommend/evaluate_all_roles."""
@@ -55,12 +58,38 @@ class RecommendationService:
             else:
                 self._apply_empirical_market_evidence(verdict)
                 verdict.final_score = self.calculate_final_score(verdict)
+            self._apply_ml_predictions(verdict, user, role)
             self._attach_evidence_quality(verdict)
             results.append(verdict)
 
         results.sort(key=lambda verdict: verdict.final_score,reverse=True)
         
         return results
+
+    def _get_salary_predictor(self) -> SalaryPredictor:
+        if self.salary_predictor is None:
+            try:
+                self.salary_predictor = SalaryPredictor.load_or_train()
+            except Exception as error:
+                logger.warning(f"Could not load ML salary predictor: {error}")
+                self.salary_predictor = SalaryPredictor()
+        return self.salary_predictor
+
+    def _apply_ml_predictions(self, verdict, user: CareerIdentity, role: CareerRole) -> None:
+        """Enrich verdict with empirical ML predictions (salary estimate, confidence interval)."""
+        try:
+            predictor = self._get_salary_predictor()
+            prediction = predictor.predict_profile(
+                role_name=role.role_name,
+                skills=user.skills,
+                experience_years=user.experience_years,
+            )
+            verdict.predicted_salary_lpa = prediction.predicted_salary_lpa
+            verdict.salary_range_lpa = (prediction.salary_min_lpa, prediction.salary_max_lpa)
+            verdict.salary_model_confidence = prediction.confidence
+            verdict.salary_model_name = prediction.model_name
+        except Exception as error:
+            logger.debug(f"ML salary prediction skipped for {role.role_name}: {error}")
 
     @staticmethod
     def _apply_empirical_market_evidence(verdict):
@@ -215,3 +244,13 @@ class RecommendationService:
         except Exception as e:
             logger.exception("Recommendation generation failed.")
             raise RecommendationError(str(e)) from e
+
+    def generate_blueprint_for_verdict(self, user: CareerIdentity, verdict: CareerVerdict):
+        """Generate a personalized learning blueprint for an evaluated career verdict."""
+        from src.engines.blueprint.blueprint_engine import BlueprintEngine
+        roles = self.load_roles()
+        matched_role = next((r for r in roles if r.role_name == verdict.role_name), None)
+        if matched_role is None:
+            return None
+        return BlueprintEngine().generate_blueprint(user, matched_role, verdict)
+

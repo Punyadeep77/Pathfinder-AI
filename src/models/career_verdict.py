@@ -24,6 +24,10 @@ class CareerVerdict:
     automation_risk_score: int = 0
     career_interest_match: float = 0.0
     average_salary_lpa: float = 0.0
+    predicted_salary_lpa: float = 0.0
+    salary_range_lpa: tuple[float, float] = (0.0, 0.0)
+    salary_model_confidence: str = ""
+    salary_model_name: str = ""
     final_score: float = 0.0
 
     verdict: str = ""

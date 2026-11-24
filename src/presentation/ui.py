@@ -40,6 +40,9 @@ def _evidence(view: VerdictView, primary: bool) -> None:
     title = "Why Pathfinder recommends this" if primary else "Why this isn't a primary recommendation"
     with st.expander(title):
         if view.reasons: st.markdown("**Evidence**"); st.write("\n".join(f"• {item}" for item in view.reasons))
+        if view.predicted_salary_lpa > 0:
+            st.markdown("**Empirical ML Salary Estimate**")
+            st.write(f"Estimated compensation: **₹{view.predicted_salary_lpa:.1f} LPA** (Range: ₹{view.salary_range_lpa[0]:.1f} – ₹{view.salary_range_lpa[1]:.1f} LPA · Confidence: {view.salary_model_confidence or 'Medium'})")
         if view.strengths: st.markdown("**Strengths**"); st.write("\n".join(f"• {item}" for item in view.strengths))
         if view.missing_skills: st.markdown("**Missing skills**"); st.write(" · ".join(view.missing_skills))
         if view.portfolio_required: st.write(f"Portfolio requirement: {view.portfolio_required}")
@@ -126,3 +129,42 @@ def render_market_explorer(roles: list, service) -> bool:
                 st.write(f"Automation risk: {view.automation_risk_score if view.automation_risk_score is not None else 'Not available'}/100")
                 st.write(f"Portfolio requirement: {view.portfolio_required}")
     return st.button("Start a personal analysis", type="primary")
+
+
+def render_blueprint(blueprint) -> None:
+    """Render the personalized learning roadmap and career blueprint."""
+    if not blueprint:
+        return
+    st.markdown("## 🗺️ Personalized Career Blueprint")
+    st.caption(f"Sequenced preparation strategy for **{blueprint.role_name}** calibrated to your {blueprint.target_timeline_months}-month deadline.")
+
+    columns = st.columns(3)
+    columns[0].metric("Timeline Pace", blueprint.feasibility_status)
+    columns[1].metric("Available Study Time", f"{blueprint.total_study_hours} hrs ({blueprint.weekly_hours_available} hrs/wk)")
+    columns[2].metric("Estimated Prep Effort", f"~{blueprint.estimated_required_hours} hrs")
+
+    st.markdown("### 📅 Milestone Roadmap")
+    for milestone in blueprint.milestones:
+        with st.expander(f"{milestone.phase_name} ({milestone.duration_weeks} weeks · ~{milestone.estimated_hours} hrs)", expanded=(milestone.phase_number == 1)):
+            st.markdown(f"**Focus Skills**: {', '.join(milestone.focus_skills)}")
+            st.markdown(f"**Target Deliverable**: {milestone.milestone_deliverable}")
+            if milestone.suggested_project:
+                st.info(f"💡 **Milestone Project**: {milestone.suggested_project}")
+            st.markdown("**Actionable Objectives**:")
+            for obj in milestone.key_objectives:
+                st.write(f"• {obj}")
+
+    tabs = st.tabs(["💼 Portfolio Strategy", "🎯 Interview Preparation", "📝 Resume Action Items", "📜 Recommended Certifications"])
+    with tabs[0]:
+        for item in blueprint.portfolio_strategy:
+            st.write(f"• {item}")
+    with tabs[1]:
+        for item in blueprint.interview_prep_strategy:
+            st.write(f"• {item}")
+    with tabs[2]:
+        for item in blueprint.resume_action_items:
+            st.write(f"• {item}")
+    with tabs[3]:
+        for cert in blueprint.recommended_certifications:
+            st.write(f"• {cert}")
+

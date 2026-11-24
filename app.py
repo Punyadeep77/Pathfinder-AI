@@ -6,7 +6,7 @@ from src.context.context_engine import ContextEngine
 from src.exceptions.recommendation_exceptions import RecommendationError
 from src.presentation.theme import apply_theme
 from src.presentation.ui import (
-    render_analysis_state, render_conversation, render_entry, render_excluded, render_exploration,
+    render_analysis_state, render_blueprint, render_conversation, render_entry, render_excluded, render_exploration,
     render_header, render_market_explorer, render_primary,
 )
 from src.services.market_explorer_service import MarketExplorerService
@@ -103,5 +103,10 @@ if st.session_state.recommendations is None:
 else:
     primary, exploration = RecommendationService.split_primary_and_exploration(st.session_state.recommendations)
     render_primary(primary)
+    if primary and st.session_state.context is not None:
+        user_identity = ContextEngine().build_identity(st.session_state.context)
+        blueprint = RecommendationService().generate_blueprint_for_verdict(user_identity, primary[0])
+        if blueprint:
+            render_blueprint(blueprint)
     render_excluded(RecommendationService.excluded(st.session_state.recommendations))
     render_exploration(exploration)

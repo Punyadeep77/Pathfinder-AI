@@ -2,7 +2,7 @@
 
 Purpose: Record verified implementation status and reproducible checks.
 
-Last updated: 2026-11-21.
+Last updated: 2026-11-23.
 
 ## Implemented and verified
 
@@ -14,6 +14,9 @@ Last updated: 2026-11-21.
 - Skill aliases are deterministically normalized. Matching uses proficiency and distinguishes matched, partial, core-missing, and optional-missing skills.
 - A dedicated hard-constraint stage excludes conflicting roles before ranking and exposes exclusion reasons separately from exploration.
 - Opt-in tech-market ingestion validates and aggregates the supplied posting file into provenance-bearing SQLite observations.
+- Evaluated ML compensation modeling (`src/ml/data_loader.py`, `src/ml/salary_predictor.py`, `src/ml/evaluator.py`) ingests 2,863 verified Indian job market observations across tech postings and fresher records. 5-Fold cross-validation benchmarks Baseline (MAE: 5.41 LPA, R²: 0.359), Ridge Regression (MAE: 5.21 LPA, R²: 0.475), and Random Forest (MAE: 4.80 LPA, R²: 0.533). Predictions, range bounds, and model confidence are integrated into `CareerVerdict` and `RecommendationService`.
+- Career Blueprint Engine (`src/engines/blueprint/blueprint_engine.py`) generates a personalized 4-phase milestone preparation roadmap, portfolio capstone projects, interview preparation strategies, and study hours calibration based on identified skill gaps and timeline constraints.
+- Grounded RAG knowledge retriever and generator (`src/rag/`) indexes 13,170 verified knowledge chunks across role taxonomies, real labor market observations, and project curricula. Connects to local Ollama with deterministic fallback for citation-backed career discussion (`EvidenceDiscussionService`).
 
 ## Partial
 
@@ -29,8 +32,6 @@ Last updated: 2026-11-21.
 ## Not implemented yet
 
 - Scraper, raw-source collection, Update Market Data action, dataset versioning, staging/atomic promotion, and fallback status.
-- Analytics or evaluated ML functionality.
-- LLM provider integration.
 - Multi-domain coverage beyond the current technology-heavy and five mechanical/manufacturing roles.
 
 ## Known limitations
