@@ -22,51 +22,14 @@ def render_entry() -> str | None:
 
 
 def render_header() -> tuple[bool, bool]:
-    lockup, navigation = st.columns([7, 3], vertical_alignment="center")
-    with lockup:
-        render_branding(compact=True)
-    with navigation:
-        first, second = st.columns(2, gap="small")
-        start = first.button("Start a new analysis", key="new_analysis", use_container_width=True)
-        explore = second.button("Explore market careers", key="open_explorer", use_container_width=True)
-    st.markdown("<div class='pf-shell-rule'></div>", unsafe_allow_html=True)
-    return start, explore
+    render_branding(compact=True)
+    first, second = st.columns(2)
+    return first.button("Start a new analysis", key="new_analysis"), second.button("Explore market careers", key="open_explorer")
 
 
 def render_conversation(messages: list[tuple[str, str]]) -> None:
     for role, text in messages:
-        avatar = "assets/logo/pathfinder-mark.svg" if role == "assistant" else None
-        with st.chat_message(role, avatar=avatar):
-            st.write(text)
-
-
-def _set_example_prompt(value: str) -> None:
-    st.session_state["profile_input"] = value
-
-
-def render_analysis_hero() -> None:
-    """Render the static natural-language analysis introduction."""
-    st.markdown("# Let’s find where you actually fit.")
-    st.markdown("<p class='pf-muted'>Describe your situation in your own words. Pathfinder checks evidence, constraints, and preparation reality before it recommends anything.</p>", unsafe_allow_html=True)
-    st.markdown("<div class='pf-steps'><span class='pf-step pf-step-active'>1 · Profile</span><span class='pf-step'>2 · Evidence</span><span class='pf-step'>3 · Verdict</span><span class='pf-step'>4 · Blueprint</span></div>", unsafe_allow_html=True)
-
-
-def render_profile_input() -> str | None:
-    """Render a natural-language entry card; examples are valid pipeline inputs."""
-    examples = (
-        ("Data Analyst fresher", "I am a third-year student with Python, SQL, Pandas, NumPy, and basic data analysis. I have no professional experience, want Data Analytics, can prepare for 8 months at 20 hours per week, and have no major career restrictions."),
-        ("Career switcher", "I have 2 years of customer support experience and know Excel, SQL, and basic Python. I want to switch into Business Analysis, can study 15 hours a week for 6 months, and do not want night shifts or frequent travel."),
-        ("Non-IT student", "I am a final-year mechanical engineering student with AutoCAD, SolidWorks, and manufacturing basics. I have 6 months to prepare at 15 hours a week and want an entry-level mechanical design career with day shifts."),
-    )
-    st.markdown("<div class='pf-input-card'>", unsafe_allow_html=True)
-    entered = st.text_area("Your situation", key="profile_input", height=150, placeholder="Education, skills, experience, interests, timeline, study hours, and anything you do not want in a career…")
-    st.markdown("<p class='pf-example-label'>Or begin with a real example:</p>", unsafe_allow_html=True)
-    columns = st.columns(3)
-    for index, (label, value) in enumerate(examples):
-        columns[index].button(label, key=f"example_prompt_{index}", on_click=_set_example_prompt, args=(value,), use_container_width=True)
-    submitted = st.button("Analyze my fit", type="primary", key="profile_submit")
-    st.markdown("</div>", unsafe_allow_html=True)
-    return entered.strip() if submitted and entered.strip() else None
+        with st.chat_message(role): st.write(text)
 
 
 def render_analysis_state() -> None:
@@ -130,7 +93,7 @@ def render_analysis_charts(verdict) -> None:
     radar_labels = ["Skill", "Interest", "Timeline", *[item[0] for item in view.market_dimensions]]
     radar_values = [verdict.skill_match, verdict.career_interest_match, verdict.timeline_match_score, *[item[1] for item in view.market_dimensions]]
     with first:
-        fig = go.Figure(go.Scatterpolar(r=radar_values + radar_values[:1], theta=radar_labels + radar_labels[:1], fill="toself", line_color=PALETTE["teal"], fillcolor="rgba(30,111,106,.18)"))
+        fig = go.Figure(go.Scatterpolar(r=radar_values + radar_values[:1], theta=radar_labels + radar_labels[:1], fill="toself", line_color=PALETTE["teal"], fillcolor="rgba(22,124,128,.18)"))
         fig.update_layout(template=plotly_template(), title="Fit & market evidence", polar={"radialaxis": {"visible": True, "range": [0, 100], "gridcolor": PALETTE["line"]}})
         st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
     with second:
