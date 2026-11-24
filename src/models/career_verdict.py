@@ -10,6 +10,7 @@ class CareerVerdict:
     
     role_name: str
     skill_match: float
+    core_skill_match: float = 0.0
     missing_skills: List[str] = field(default_factory=list)
 
     timeline_feasible: bool = False

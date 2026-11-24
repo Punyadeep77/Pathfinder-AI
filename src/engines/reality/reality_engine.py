@@ -9,13 +9,16 @@ class RealityEngine:
     produces evidence-based readiness metrics.
     """
 
-    def skill_evidence(self, user: CareerIdentity, role: CareerRole, *, normalization: bool = True, proficiency: bool = True) -> dict:
+    def skill_evidence(self, user: CareerIdentity, role: CareerRole, *, normalization: bool = True,
+                       proficiency: bool = True) -> dict:
         """Weighted compatibility: required skills are Core, preferred are Optional."""
         requirements = [(skill, "Core") for skill in role.required_skills] + [
             (skill, "Optional") for skill in role.preferred_skills
         ]
         total = sum(ROLE_SKILL_WEIGHTS[importance] for _, importance in requirements)
         matched, partial, missing, core_missing, optional_missing = [], [], [], [], []
+        core_total = len(role.required_skills)
+        core_covered = 0
         earned = 0.0
         skills = SkillNormalizer().merge_profile_skills(user.skills, enabled=normalization)
         for skill, importance in requirements:
@@ -26,11 +29,14 @@ class RealityEngine:
                 missing.append(skill)
                 (core_missing if importance == "Core" else optional_missing).append(skill)
                 continue
+            if importance == "Core":
+                core_covered += 1
             value = PROFICIENCY_VALUES.get(level, PROFICIENCY_VALUES["Unknown"]) if proficiency else 1.0
             earned += weight * value
             (matched if value >= 0.75 else partial).append(skill)
         return {
             "skill_match": round(earned / total * 100, 2) if total else 0.0,
+            "core_skill_match": round(core_covered / core_total * 100, 2) if core_total else 0.0,
             "matched_skills": matched, "partially_matched_skills": partial,
             "missing_skills": missing, "core_missing_skills": core_missing,
             "optional_missing_skills": optional_missing,

@@ -14,6 +14,7 @@ from src.models.career_role import CareerRole
         ("I am a BTech CSE AIML student.", "Computer Science and Engineering (AI/ML)"),
         ("I study B.Tech computer science with AI ML.", "Computer Science and Engineering (AI/ML)"),
         ("I am a CSE data science student.", "Computer Science and Engineering (Data Science)"),
+        ("I am a BTech student in Computer Science and Data Science.", "Computer Science and Engineering (Data Science)"),
     ],
 )
 def test_extracts_common_cse_branch_variations(text, expected_branch):

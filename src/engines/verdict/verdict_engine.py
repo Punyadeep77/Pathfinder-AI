@@ -10,6 +10,7 @@ class VerdictEngine:
     def generate_verdict(self,role_name: str,evidence: dict) -> CareerVerdict:
 
         skill_match = evidence["skill_match"]
+        core_skill_match = evidence.get("core_skill_match", skill_match)
         missing_skills = evidence["missing_skills"]
         timeline_feasible = evidence["timeline_feasible"]
         timeline_gap_months = evidence["timeline_gap_months"]
@@ -135,6 +136,10 @@ class VerdictEngine:
         )
 
         reasons.append(
+            f"Explicit core-skill coverage is {core_skill_match}%."
+        )
+
+        reasons.append(
             f"Career interest alignment is "
             f"{career_interest_match}%."
         )
@@ -173,6 +178,14 @@ class VerdictEngine:
         ):
             verdict = "Highly Recommended"
 
+        elif (
+            core_skill_match >= 60
+            and career_interest_match >= 80
+            and timeline_feasible
+            and experience_match
+        ):
+            verdict = "Recommended"
+
         elif skill_match >= 60 and timeline_feasible and experience_match:
             verdict = "Recommended"
 
@@ -185,6 +198,7 @@ class VerdictEngine:
         return CareerVerdict(
             role_name=role_name,
             skill_match=skill_match,
+            core_skill_match=core_skill_match,
             missing_skills=missing_skills,
             timeline_feasible=timeline_feasible,
             timeline_gap_months=timeline_gap_months,

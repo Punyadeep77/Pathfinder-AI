@@ -1,7 +1,19 @@
 from streamlit.testing.v1 import AppTest
 
+from src.context.context_engine import ContextEngine
 from src.models.career_verdict import CareerVerdict
 from src.presentation.view_models import verdict_view
+from src.services.recommendation_service import RecommendationService
+
+
+EXACT_PROFILE = (
+    "I am a BTech 3rd year student in Computer Science and Data Science. "
+    "I know Python, SQL, Pandas, NumPy, and basic data analysis. "
+    "I have no professional experience. I am interested in Data Analytics and want "
+    "to start a career as a Data Analyst. I can prepare for about 8 months and study "
+    "around 20 hours per week. I am comfortable with office work, communication, and "
+    "working with data. I do not have any major career restrictions."
+)
 
 
 def test_verdict_view_uses_only_verdict_evidence():
@@ -28,20 +40,30 @@ def test_guest_clarification_and_results_flow():
     assert app.button[0].disabled and app.button[1].disabled
 
     app.button[2].click().run()
-    profile = (
-        "I am a BTech 3rd year student in Computer Science and Data Science. "
-        "I know Python, SQL, Pandas, NumPy, and basic data analysis. "
-        "I have no professional experience. I am interested in Data Analytics and want "
-        "to start a career as a Data Analyst. I can prepare for about 8 months and study "
-        "around 20 hours per week. I am comfortable with office work, communication, and "
-        "working with data. I do not have any major career restrictions."
-    )
-    app.chat_input[0].set_value(profile).run()
-    assert any("branch or specialization" in message.markdown[0].value.lower() for message in app.chat_message)
-
-    app.chat_input[0].set_value("Data Science").run()
+    app.chat_input[0].set_value(EXACT_PROFILE).run()
     assert app.error == []
     assert app.subheader[0].value == "Data Analyst"
-    # Proficiency-aware scoring may classify this partial profile as exploration.
-    assert any("Explore more options" in item.value for item in app.markdown)
-    assert any("Explore more options" in item.value for item in app.markdown)
+    assert not any("branch or specialization" in message.markdown[0].value.lower() for message in app.chat_message)
+    assert any(metric.label == "Skill match" and metric.value != "0%" for metric in app.metric)
+
+
+def test_exact_profile_stays_primary_with_or_without_redundant_branch_reply():
+    def data_analyst_verdict(profile):
+        engine = ContextEngine()
+        context = engine.understand(profile)
+        assert context.missing_required_constraints == []
+        if profile == EXACT_PROFILE:
+            assert "Data Science" not in context.extracted_information["career_interests"]
+        results = RecommendationService().recommend(engine.build_identity(context))
+        primary, _ = RecommendationService.split_primary_and_exploration(results)
+        verdict = next(item for item in results if item.role_name == "Data Analyst")
+        assert verdict in primary
+        assert verdict.reasons
+        assert verdict.skill_match > 0
+        assert verdict.salary_range_lpa[0] > 0
+        assert verdict.salary_range_lpa[1] >= verdict.salary_range_lpa[0]
+        return verdict
+
+    initial = data_analyst_verdict(EXACT_PROFILE)
+    repeated = data_analyst_verdict(EXACT_PROFILE + " Data Science")
+    assert repeated.verdict == initial.verdict == "Recommended"

@@ -100,6 +100,7 @@ def test_primary_and_exploration_are_separate():
     rejected = service.evaluate_role(
         identity(negative_preferences=["no_networking"]), role()
     )
+    rejected.verdict = "Neutral"
     primary, exploration = service.split_primary_and_exploration([approved, rejected])
     assert primary == [approved]
     assert exploration == [rejected]

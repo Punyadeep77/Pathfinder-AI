@@ -172,7 +172,10 @@ class ContextExtractor:
         
         self._detect_user_type(text, information)
         self._extract_preferences(text, information)
-        self._extract_career_interests(text, information)
+        # A specialization mentioned in education is background, not a requested
+        # career direction.  Limit role/domain detection to the extracted goal so
+        # ``CSE (Data Science)`` does not fabricate an interest in Data Science.
+        self._extract_career_interests(information.get("goal") or "", information)
 
         if str(information["branch"]).lower() == "mechanical":
             information["career_interests"].append("Mechanical Engineering")
@@ -210,14 +213,14 @@ class ContextExtractor:
         patterns = [
             (
                 r"\b(?:CSE|Computer\s+Science(?:\s+and\s+Engineering)?)"
-                r"\s*(?:[-/,()]|with\s+)?\s*"
+                r"\s*(?:[-/,()]|with\s+|and\s+)?\s*"
                 r"(?:AI\s*/?\s*ML|AIML|Artificial\s+Intelligence(?:\s+and\s+"
                 r"Machine\s+Learning)?)\b",
                 "Computer Science and Engineering (AI/ML)",
             ),
             (
                 r"\b(?:CSE|Computer\s+Science(?:\s+and\s+Engineering)?)"
-                r"\s*(?:[-/,()]|with\s+)?\s*Data\s+Science\b",
+                r"\s*(?:[-/,()]|with\s+|and\s+)?\s*Data\s+Science\b",
                 "Computer Science and Engineering (Data Science)",
             ),
             (r"\bCSE\b", "Computer Science and Engineering"),

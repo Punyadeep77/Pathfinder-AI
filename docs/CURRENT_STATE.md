@@ -2,11 +2,11 @@
 
 Purpose: Record verified implementation status and reproducible checks.
 
-Last updated: 2026-11-23.
+Last updated: 2026-11-24.
 
 ## Implemented and verified
 
-- Natural-language terminal and Streamlit flows use `ContextEngine` for regex- and CSV-vocabulary-based extraction, user-type detection, and one-at-a-time clarification.
+- Natural-language terminal and Streamlit flows use `ContextEngine` for regex- and CSV-vocabulary-based extraction, user-type detection, and one-at-a-time clarification. Common CSE Data Science wording is recognized as a specialization without a redundant branch question.
 - The Streamlit presentation layer provides branded guest entry; safe chat rendering; real clarification and analysis states; data-driven primary recommendation cards with deterministic evidence; and compact, expandable exploration cards with why-not-primary evidence. Pure verdict view models and the guest-to-results AppTest flow are covered.
 - Market Explorer is implemented as a separate pre-analysis catalogue surface. It loads all roles from SQLite, derives Domain (`industry`) and Subdomain (`domain`) filters from database values, supports case-insensitive career-name search, and exposes available role details without recommendation logic.
 - SQLite schema creation, seed generation, validation/preprocessing, and loading are implemented. The throwaway-copy pipeline completed with 29 role rows and 101 skill rows.
@@ -38,7 +38,6 @@ Last updated: 2026-11-23.
 
 The following behavior was confirmed in a throwaway copy with the specified inputs:
 
-- Input A (`CSE(data science)`) asks for branch again even though branch-like information was stated. It extracts `Data Science` from the branch text as a career interest.
 - Inputs A and B retain only 7 months from the stated 6–7 month off-campus and 1 month on-campus timelines; the 1-month deadline is not represented separately.
 - Inputs A and B extract the TCS Ninja offer as 3.46 LPA. Code passes it to Streamlit display; the verdict engines do not use this offer in scoring.
 - For B, mechanical roles are evaluated: Graduate Engineer Trainee (Mechanical) and Mechanical Design Engineer are Neutral; Production, Quality, and Maintenance Engineer are Not Recommended Currently. No role is primary, so terminal mode displays only its all-trade-offs message; the Streamlit exploration tab lists evaluated roles.
@@ -46,7 +45,7 @@ The following behavior was confirmed in a throwaway copy with the specified inpu
 
 ## How to verify
 
-- `python -m pytest -q` in the workspace: `33 passed` (with two third-party protobuf deprecation warnings).
+- `python -m pytest` in the workspace: `68 passed` (with third-party protobuf deprecation and local scikit-learn model-version warnings).
 - In `/private/tmp/pathfinder_verify_docs_20261001`, `python pipeline.py` using the copied existing environment: completed successfully; generated/loaded 29 roles and 101 skills. This did not modify workspace data.
 - A fresh venv was created in a throwaway copy and `pip install -r requirements.txt` was attempted. It could not download `altair==6.2.2` because DNS/network access was unavailable, so fresh-install verification is unverified.
 - `streamlit run app.py --server.headless true --server.port 8501` could not bind a port in this sandbox (`PermissionError: Operation not permitted`); server verification is unverified in this environment. No server was left running.
