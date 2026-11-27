@@ -27,7 +27,12 @@ def _initialize_state() -> None:
 
 
 def _reset() -> None:
-    for key in ("messages", "context", "recommendations", "show_all_exploration", "identity", "discussion_answer", "discussion_error"):
+    analysis_keys = {
+        "messages", "context", "recommendations", "show_all_exploration", "identity",
+        "discussion_answer", "discussion_error", "discussion_question", "ask_discussion",
+    }
+    analysis_keys.update(key for key in st.session_state if key.startswith("blueprint_"))
+    for key in analysis_keys:
         st.session_state.pop(key, None)
     _initialize_state()
 
@@ -43,15 +48,22 @@ def _analyze(context) -> None:
     _add_message("assistant", "Your evidence-based career results are ready.")
 
 
+def _has_pending_clarification() -> bool:
+    context = st.session_state.context
+    return context is not None and context.has_missing_constraints()
+
+
 def _handle_input(text: str) -> None:
+    if st.session_state.context is not None and not _has_pending_clarification():
+        _reset()
     _add_message("user", text)
     engine = ContextEngine()
     try:
-        if st.session_state.context is None:
-            context = engine.understand(text)
-        else:
+        if _has_pending_clarification():
             constraint = st.session_state.context.missing_required_constraints[0]
             context = engine.resolve_missing_constraints(st.session_state.context, {constraint: text})
+        else:
+            context = engine.understand(text)
         st.session_state.context = context
         if context.has_missing_constraints():
             _add_message("assistant", engine.get_clarification(context))
@@ -96,12 +108,12 @@ if not st.session_state.messages:
     st.info("Try: “I’m a third-year student with Python and SQL, and I have eight months to prepare.”")
 render_conversation(st.session_state.messages)
 
-if st.session_state.recommendations is None:
-    prompt = st.chat_input("Share your current situation" if st.session_state.context is None else "Answer Pathfinder's question")
-    if prompt and prompt.strip():
-        _handle_input(prompt.strip())
-        st.rerun()
-else:
+prompt = st.chat_input("Answer Pathfinder's question" if _has_pending_clarification() else "Share your current situation")
+if prompt and prompt.strip():
+    _handle_input(prompt.strip())
+    st.rerun()
+
+if st.session_state.recommendations is not None:
     primary, exploration = RecommendationService.split_primary_and_exploration(st.session_state.recommendations)
     focus_verdict = primary[0] if primary else (exploration[0] if exploration else None)
     blueprint = (RecommendationService().generate_blueprint_for_verdict(st.session_state.identity, focus_verdict)

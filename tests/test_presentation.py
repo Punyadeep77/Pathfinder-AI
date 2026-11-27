@@ -15,6 +15,15 @@ EXACT_PROFILE = (
     "working with data. I do not have any major career restrictions."
 )
 
+SECOND_PROFILE = (
+    "I am a BTech 3rd year student in Computer Science and Data Science. "
+    "I know Java, SQL, Linux, and Docker. I have no professional experience. "
+    "I am interested in Cloud Engineering and want to start a career as a Cloud Engineer. "
+    "I can prepare for about 8 months and study around 20 hours per week. "
+    "I am comfortable with office work, communication, and infrastructure. "
+    "I do not have any major career restrictions."
+)
+
 
 def test_verdict_view_uses_only_verdict_evidence():
     verdict = CareerVerdict(
@@ -58,6 +67,51 @@ def test_guest_clarification_and_results_flow():
     assert app.subheader[0].value == "Data Analyst"
     assert not any("branch or specialization" in message.markdown[0].value.lower() for message in app.chat_message)
     assert any(metric.label == "Skill match" and metric.value != "0%" for metric in app.metric)
+
+
+def test_new_analysis_resets_profile_state_before_analyzing_another_profile():
+    app = AppTest.from_file("app.py").run()
+    app.button[2].click().run()
+    app.chat_input[0].set_value(EXACT_PROFILE).run()
+    first_context = app.session_state["context"]
+    first_recommendations = app.session_state["recommendations"]
+
+    app.text_input[0].set_value("What should I prioritise?").run()
+    next(button for button in app.button if button.label == "Start a new analysis").click().run()
+
+    assert app.session_state["messages"] == []
+    assert app.session_state["context"] is None
+    assert app.session_state["identity"] is None
+    assert app.session_state["recommendations"] is None
+    assert app.session_state["discussion_answer"] is None
+    assert app.session_state["discussion_error"] is None
+    assert app.session_state["show_all_exploration"] is False
+    assert "discussion_question" not in app.session_state
+    assert len(app.chat_input) == 1
+
+    app.chat_input[0].set_value(SECOND_PROFILE).run()
+
+    assert app.error == []
+    assert app.session_state["context"] is not first_context
+    assert app.session_state["recommendations"] is not first_recommendations
+    assert "Cloud Engineer" in app.session_state["context"].extracted_information["career_interests"]
+    assert "Data Analyst" not in app.session_state["context"].extracted_information["career_interests"]
+
+
+def test_completed_context_without_recommendations_starts_a_fresh_analysis():
+    app = AppTest.from_file("app.py").run()
+    app.button[2].click().run()
+    app.chat_input[0].set_value(EXACT_PROFILE).run()
+    assert app.session_state["context"].missing_required_constraints == []
+
+    app.session_state["recommendations"] = None
+    app.run()
+    app.chat_input[0].set_value(SECOND_PROFILE).run()
+
+    assert app.error == []
+    assert [message[0] for message in app.session_state["messages"]] == ["user", "assistant", "assistant"]
+    assert app.session_state["messages"][0] == ("user", SECOND_PROFILE)
+    assert "Cloud Engineer" in app.session_state["context"].extracted_information["career_interests"]
 
 
 def test_exact_profile_stays_primary_with_or_without_redundant_branch_reply():
