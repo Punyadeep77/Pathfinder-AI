@@ -16,6 +16,7 @@ class CareerVerdict:
     timeline_feasible: bool = False
     timeline_gap_months: int = 0
     timeline_match_score: float = 100.0
+    estimated_preparation_months: int = 0
     timeline_assessments: List[dict[str, Any]] = field(default_factory=list)
     experience_match: bool = False
     experience_gap_years: float = 0.0
@@ -25,10 +26,11 @@ class CareerVerdict:
     automation_risk_score: int = 0
     career_interest_match: float = 0.0
     average_salary_lpa: float = 0.0
-    predicted_salary_lpa: float = 0.0
-    salary_range_lpa: tuple[float, float] = (0.0, 0.0)
+    predicted_salary_lpa: float | None = None
+    salary_range_lpa: tuple[float, float] | None = None
     salary_model_confidence: str = ""
     salary_model_name: str = ""
+    salary_model_mae_lpa: float | None = None
     final_score: float = 0.0
 
     verdict: str = ""

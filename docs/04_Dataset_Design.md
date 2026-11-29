@@ -20,10 +20,10 @@ Purpose: Define the current `data/seed/seed_roles.csv` columns and their consume
 | `shift_type` | text: `Day` | Reality Engine negative-preference conflicts |
 | `required_skills`, `preferred_skills` | pipe-delimited text | Role model; required skills drive skill match and gaps |
 | `recommended_certifications`, `future_growth_roles` | pipe-delimited text | Role model only |
-| `role_characteristics` | pipe-delimited text (intended) | Role model; fallback negative-preference matching |
+| `role_characteristics` | pipe-delimited text | Role model; fallback negative-preference matching |
 
 ## Known issues
 
-- `role_characteristics` has two representations: 21 rows use pipe-delimited text and 8 rows use Python-list text. `RecommendationService` parses the bracketed variant with `ast.literal_eval`; this conflicts with the intended one-format rule.
-- The constants define `YES_NO_VALUES` but the validator does not enforce it. Other categorical fields also have no validator-enforced vocabulary.
+- Legacy Python-list `role_characteristics` values are accepted on read, then normalized to pipe-delimited text by the preprocessor. New generated seed data uses only pipe-delimited text.
+- The validator enforces `Yes`/`No` for `entry_level` and `portfolio_required`, non-empty required skills, positive preparation months, score/intensity ranges, unique role IDs/names, and taxonomy membership for role skills.
 - `recommended_certifications` and `preferred_skills` can contain a single item without a delimiter; this is valid as a one-item list.

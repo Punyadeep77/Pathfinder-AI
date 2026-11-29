@@ -106,6 +106,17 @@ def test_primary_and_exploration_are_separate():
     assert exploration == [rejected]
 
 
+def test_reachable_with_preparation_is_not_primary_or_generic_exploration():
+    service = RecommendationService()
+    reachable = recommendation("Reachable", "Reachable With Preparation", 55)
+
+    primary, exploration = service.split_primary_and_exploration([reachable])
+
+    assert primary == []
+    assert exploration == []
+    assert service.reachable_with_preparation([reachable]) == [reachable]
+
+
 def recommendation(role_name, verdict, final_score):
     return CareerVerdict(
         role_name=role_name,

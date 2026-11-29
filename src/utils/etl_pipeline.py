@@ -48,6 +48,7 @@ class ETLPipeline:
         dataframe = processor.remove_duplicates()
         dataframe = processor.handle_missing_values()
         dataframe = processor.standardize_text()
+        dataframe = processor.normalize_role_characteristics()
 
         logger.info("Dataset transformation completed.")
         return dataframe

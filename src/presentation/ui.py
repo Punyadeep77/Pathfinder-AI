@@ -43,9 +43,14 @@ def _evidence(view: VerdictView, primary: bool) -> None:
     title = "Why Pathfinder recommends this" if primary else "Why this isn't a primary recommendation"
     with st.expander(title):
         if view.reasons: st.markdown("**Evidence**"); st.write("\n".join(f"• {item}" for item in view.reasons))
-        if view.predicted_salary_lpa > 0:
+        if view.predicted_salary_lpa is not None and view.salary_range_lpa is not None:
             st.markdown("**Empirical ML Salary Estimate**")
-            st.write(f"Estimated compensation: **₹{view.predicted_salary_lpa:.1f} LPA** (model range: ₹{view.salary_range_lpa[0]:.1f} – ₹{view.salary_range_lpa[1]:.1f} LPA · Confidence: {view.salary_model_confidence or 'Not available'})")
+            mae = f" · benchmark MAE: ₹{view.salary_model_mae_lpa:.1f} LPA" if view.salary_model_mae_lpa is not None else ""
+            st.write(f"Model range: **₹{view.salary_range_lpa[0]:.1f} – ₹{view.salary_range_lpa[1]:.1f} LPA** (Confidence: {view.salary_model_confidence or 'Not available'}{mae}).")
+            if view.average_salary_lpa and abs(view.predicted_salary_lpa - view.average_salary_lpa) / view.average_salary_lpa > 0.4:
+                st.caption(f"Controlled entry-level reference: ₹{view.average_salary_lpa:.1f} LPA. It differs because the model uses job-posting cohorts that skew more experienced.")
+        elif view.salary_model_confidence == "Insufficient data":
+            st.caption("Salary model: insufficient role-specific training data. The controlled entry-level reference remains available.")
         if view.strengths: st.markdown("**Strengths**"); st.write("\n".join(f"• {item}" for item in view.strengths))
         if view.missing_skills: st.markdown("**Missing skills**"); st.write(" · ".join(view.missing_skills))
         if view.portfolio_required: st.write(f"Portfolio requirement: {view.portfolio_required}")
@@ -59,7 +64,7 @@ def _evidence(view: VerdictView, primary: bool) -> None:
 def render_primary(verdicts: list) -> None:
     st.markdown("## Your career match")
     if not verdicts:
-        st.warning("No primary career recommendation currently meets Pathfinder's recommendation criteria. Review the evaluated options below for the evidence and constraints."); return
+        st.warning("No primary recommendation yet. Pathfinder still found feasible paths in “Reachable with preparation” below; add a career area you enjoy to make the recommendation more specific."); return
     st.write(f"Pathfinder found {len(verdicts)} strong career match{'es' if len(verdicts) != 1 else ''}.")
     for index, verdict in enumerate(verdicts, start=1):
         view = verdict_view(verdict)
@@ -71,8 +76,8 @@ def render_primary(verdicts: list) -> None:
                 st.caption(f"PRIMARY PATH · {index:02d}"); st.subheader(view.role_name)
                 st.markdown(f'<span class="pf-badge {badge}">{view.verdict}</span>', unsafe_allow_html=True)
             with right:
-                if view.predicted_salary_lpa > 0:
-                    st.metric("Predicted compensation", f"₹{view.predicted_salary_lpa:.1f} LPA", f"{view.salary_model_confidence or 'confidence unavailable'} confidence")
+                if view.salary_range_lpa is not None:
+                    st.metric("Model compensation range", f"₹{view.salary_range_lpa[0]:.1f}–{view.salary_range_lpa[1]:.1f} LPA", f"{view.salary_model_confidence or 'confidence unavailable'} confidence")
                 else: st.caption("Compensation: not enough model data")
             columns = st.columns(4)
             for column, (label, value) in zip(columns, view.metrics): column.metric(label, value)
@@ -81,7 +86,7 @@ def render_primary(verdicts: list) -> None:
 
 
 def _verdict_style(verdict: str) -> str:
-    return {"Highly Recommended": "pf-ind", "Recommended": "pf-moss", "Neutral": "pf-tur", "High Risk": "pf-mad"}.get(verdict, "pf-grey")
+    return {"Highly Recommended": "pf-ind", "Recommended": "pf-moss", "Reachable With Preparation": "pf-tur", "Neutral": "pf-tur", "High Risk": "pf-mad"}.get(verdict, "pf-grey")
 
 
 def render_analysis_charts(verdict) -> None:
@@ -105,13 +110,14 @@ def render_analysis_charts(verdict) -> None:
         else: st.info("Not enough stored component evidence to chart the final score.")
     third, fourth = st.columns(2)
     with third:
-        if view.predicted_salary_lpa > 0 and view.salary_range_lpa[1] >= view.salary_range_lpa[0]:
+        if view.predicted_salary_lpa is not None and view.salary_range_lpa is not None and view.salary_range_lpa[1] >= view.salary_range_lpa[0]:
             low, high = view.salary_range_lpa
             fig = go.Figure(go.Bar(x=[high - low], y=["Model range"], base=[low], orientation="h", marker_color=PALETTE["madder"], hovertemplate="₹" + f"{low:.1f}–{high:.1f} LPA" + "<extra></extra>"))
             fig.add_vline(x=view.predicted_salary_lpa, line_color=PALETTE["teal"], line_width=3)
             fig.update_layout(template=plotly_template(), title="Predicted compensation range", xaxis_title="LPA", showlegend=False)
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
-            st.caption("Range is the predictor's profile uncertainty interval; a cross-validation error band is not available at runtime.")
+            mae = f" Benchmark MAE: ₹{view.salary_model_mae_lpa:.1f} LPA." if view.salary_model_mae_lpa is not None else ""
+            st.caption("Range is the predictor's profile uncertainty interval." + mae)
         else: st.info("Not enough salary-model data for this role.")
     with fourth:
         available = 0
@@ -136,6 +142,25 @@ def render_exploration(verdicts: list) -> None:
         with st.container(border=True): st.subheader(view.role_name); st.caption(view.verdict.upper()); st.write(view.short_explanation); _evidence(view, primary=False)
     if len(verdicts) > limit and not st.session_state.get("show_all_exploration") and st.button("Show more options"):
         st.session_state.show_all_exploration = True; st.rerun()
+
+
+def render_reachable_with_preparation(verdicts: list) -> None:
+    """Render feasible non-primary paths with their concrete preparation evidence."""
+    if not verdicts:
+        return
+    st.markdown("## Reachable with preparation")
+    st.caption("These paths are feasible in your stated timeline, but need focused preparation before they become primary recommendations.")
+    for verdict in verdicts:
+        view = verdict_view(verdict)
+        with st.container(border=True):
+            st.subheader(view.role_name)
+            st.caption(view.verdict.upper())
+            st.write(f"Estimated preparation: {verdict.estimated_preparation_months} month(s).")
+            if verdict.core_missing_skills:
+                st.write("Missing core skills: " + " · ".join(verdict.core_missing_skills))
+            if verdict.counterfactuals:
+                st.write("\n".join(f"• {item}" for item in verdict.counterfactuals))
+            _evidence(view, primary=False)
 
 
 def render_excluded(verdicts: list) -> None:
@@ -270,7 +295,7 @@ def render_compare(verdicts: list) -> None:
         st.info("Select at least two careers to compare.")
         return
     views = comparison_views(selected)
-    st.dataframe({"Career": [v.role_name for v in views], "Verdict": [v.verdict for v in views], "Score": [v.score for v in views], "Skill match": [v.metrics[0][1] for v in views], "Timeline": [v.metrics[2][1] for v in views], "Predicted salary": [f"₹{v.predicted_salary_lpa:.1f} LPA" if v.predicted_salary_lpa else "Not enough data" for v in views]}, hide_index=True, use_container_width=True)
+    st.dataframe({"Career": [v.role_name for v in views], "Verdict": [v.verdict for v in views], "Score": [v.score for v in views], "Skill match": [v.metrics[0][1] for v in views], "Timeline": [v.metrics[2][1] for v in views], "Model salary range": [f"₹{v.salary_range_lpa[0]:.1f}–{v.salary_range_lpa[1]:.1f} LPA" if v.salary_range_lpa else "Not enough data" for v in views]}, hide_index=True, use_container_width=True)
     labels = ["Skill", "Interest", "Timeline", "Demand", "Growth", "Competition advantage", "Automation resilience"]
     fig = go.Figure()
     for item in selected:

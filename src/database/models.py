@@ -40,9 +40,58 @@ def get_market_observations(role_name):
     """, (role_name,))
 
 
+def get_empirical_market_demand(role_name, source_id="indian_tech_jobs_2026"):
+    """Return one source's mapped posting evidence and its comparison ceiling.
+
+    Demand is deliberately calculated only from the configured, validated source;
+    it is not blended with seed demand scores.
+    """
+    observations = fetch_all("""
+        SELECT metric, value, source_id, collected_at, dataset_version, sample_size
+        FROM market_observations
+        WHERE lower(role_name) = lower(?) AND source_id = ?
+    """, (role_name, source_id))
+    posting = next((row for row in observations if row["metric"] == "posting_count"), None)
+    if posting is None:
+        return None
+    maximum = fetch_one("""
+        SELECT MAX(value) AS maximum
+        FROM market_observations
+        WHERE source_id = ? AND metric = 'posting_count'
+    """, (source_id,))
+    if maximum is None or maximum["maximum"] is None:
+        return None
+    metrics = {row["metric"]: float(row["value"]) for row in observations}
+    return {
+        "posting_count": float(posting["value"]),
+        "maximum_posting_count": float(maximum["maximum"]),
+        "fresher_friendly_pct": metrics.get("fresher_friendly_pct"),
+        "source_id": posting["source_id"],
+        "collected_at": posting["collected_at"],
+        "dataset_version": posting["dataset_version"],
+        "sample_size": posting["sample_size"],
+    }
+
+
 def maximum_posting_count():
     row = fetch_one("""
         SELECT MAX(value) AS maximum FROM market_observations
         WHERE metric = 'posting_count'
     """)
     return float(row["maximum"]) if row and row["maximum"] else None
+
+
+def get_role_skill_stats(role_id):
+    table = fetch_one("""
+        SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name = 'role_skill_stats'
+    """)
+    if table is None:
+        return []
+    return fetch_all("""
+        SELECT skill_name, importance, posting_count, role_posting_count, pct_of_role,
+               source_id, dataset_version, collected_at
+        FROM role_skill_stats WHERE role_id = ?
+        ORDER BY CASE WHEN source_id = 'seed_role_catalog' THEN 1 ELSE 0 END,
+                 pct_of_role DESC, source_id, skill_name
+    """, (role_id,))

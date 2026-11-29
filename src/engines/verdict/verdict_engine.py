@@ -1,4 +1,10 @@
 from src.models.career_verdict import CareerVerdict
+from config.constants import (
+    HIGHLY_RECOMMENDED_SKILL_MATCH_MINIMUM,
+    INTERNSHIP_LEVEL_EXPERIENCE_GAP_MAXIMUM_YEARS,
+    INTERNSHIP_LEVEL_USER_TYPES,
+    RECOMMENDED_CORE_SKILL_MATCH_MINIMUM,
+)
 
 
 class VerdictEngine:
@@ -7,7 +13,9 @@ class VerdictEngine:
     into an explainable career verdict.
     """
 
-    def generate_verdict(self,role_name: str,evidence: dict) -> CareerVerdict:
+    def generate_verdict(
+        self, role_name: str, evidence: dict, user_type: str = "unknown"
+    ) -> CareerVerdict:
 
         skill_match = evidence["skill_match"]
         core_skill_match = evidence.get("core_skill_match", skill_match)
@@ -15,6 +23,7 @@ class VerdictEngine:
         timeline_feasible = evidence["timeline_feasible"]
         timeline_gap_months = evidence["timeline_gap_months"]
         timeline_match_score = evidence["timeline_match_score"]
+        estimated_preparation_months = evidence.get("estimated_preparation_months", 0)
         timeline_assessments = evidence.get("timeline_assessments", [])
         experience_match = evidence["experience_match"]
         experience_gap_years = evidence["experience_gap_years"]
@@ -35,6 +44,11 @@ class VerdictEngine:
         partially_matched_skills = evidence.get("partially_matched_skills", [])
         core_missing_skills = evidence.get("core_missing_skills", [])
         optional_missing_skills = evidence.get("optional_missing_skills", [])
+        internship_level_experience_gap = (
+            not experience_match
+            and user_type in INTERNSHIP_LEVEL_USER_TYPES
+            and experience_gap_years <= INTERNSHIP_LEVEL_EXPERIENCE_GAP_MAXIMUM_YEARS
+        )
 
         strengths = []
         limitations = []
@@ -45,7 +59,7 @@ class VerdictEngine:
         # STRENGTHS
         # -------------------------
 
-        if skill_match >= 80:
+        if skill_match >= HIGHLY_RECOMMENDED_SKILL_MATCH_MINIMUM:
             strengths.append(
                 "Strong technical skill match."
             )
@@ -105,7 +119,11 @@ class VerdictEngine:
                 f"Missing Skills: {', '.join(missing_skills)}"
             )
 
-        if not experience_match:
+        if internship_level_experience_gap:
+            limitations.append(
+                "Internship-level experience is expected for this career."
+            )
+        elif not experience_match:
             limitations.append(
                 f"Experience gap: {experience_gap_years} year(s)."
             )
@@ -172,22 +190,25 @@ class VerdictEngine:
             verdict = "High Risk"
 
         elif (
-            skill_match >= 80
+            skill_match >= HIGHLY_RECOMMENDED_SKILL_MATCH_MINIMUM
             and experience_match
-            and career_interest_match >= 80
+            and timeline_feasible
         ):
             verdict = "Highly Recommended"
 
         elif (
-            core_skill_match >= 60
-            and career_interest_match >= 80
+            core_skill_match >= RECOMMENDED_CORE_SKILL_MATCH_MINIMUM
             and timeline_feasible
-            and experience_match
+            and (experience_match or internship_level_experience_gap)
         ):
             verdict = "Recommended"
 
-        elif skill_match >= 60 and timeline_feasible and experience_match:
-            verdict = "Recommended"
+        elif (
+            timeline_feasible
+            and experience_match
+            and (core_skill_match >= 25 or career_interest_match >= 50)
+        ):
+            verdict = "Reachable With Preparation"
 
         elif skill_match >= 40 or career_interest_match >= 50:
             verdict = "Neutral"
@@ -203,6 +224,7 @@ class VerdictEngine:
             timeline_feasible=timeline_feasible,
             timeline_gap_months=timeline_gap_months,
             timeline_match_score=timeline_match_score,
+            estimated_preparation_months=estimated_preparation_months,
             timeline_assessments=timeline_assessments,
             experience_match=experience_match,
             experience_gap_years=experience_gap_years,

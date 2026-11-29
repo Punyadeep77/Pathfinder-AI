@@ -33,6 +33,7 @@ class CareerIdentity:
     positive_preferences: List[str] = field(default_factory=list)
     negative_preferences: List[str] = field(default_factory=list)
     career_interests: List[str] = field(default_factory=list)
+    user_type: str = "unknown"
 
     def total_skills(self) -> int:
         return len(self.skills)

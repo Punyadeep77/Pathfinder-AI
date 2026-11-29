@@ -14,7 +14,7 @@ from typing import Any, Optional
 import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
-from sklearn.model_selection import KFold
+from sklearn.model_selection import GroupKFold, KFold
 
 from config.logging_config import get_logger
 from config.settings import BASE_DIR, PROCESSED_DATA_DIR
@@ -32,9 +32,50 @@ def evaluate_models_cv(
     n_splits: int = 5,
     random_state: int = 42,
 ) -> dict[str, Any]:
-    """Run K-Fold cross validation across baseline, Ridge, and Random Forest."""
+    """Run row-wise cross validation after removing exact duplicate feature rows."""
+    df = df.drop_duplicates().reset_index(drop=True)
     kf = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
-    X = df[["role_name", "experience_years", "city", "skills_text"]]
+    return _evaluate_model_splits(
+        df,
+        kf.split(df),
+        n_splits=n_splits,
+        validation_strategy="Shuffled KFold on deduplicated feature rows",
+    )
+
+
+def evaluate_models_grouped_cv(
+    df: pd.DataFrame,
+    n_splits: int = 5,
+) -> dict[str, Any]:
+    """Evaluate role generalization with each validation role held out of training."""
+    df = df.drop_duplicates().reset_index(drop=True)
+    groups = df["role_name"]
+    group_count = groups.nunique()
+    if group_count < 2:
+        raise ValueError("Group-aware CV requires at least two distinct role_name values")
+    if n_splits > group_count:
+        raise ValueError(
+            f"Group-aware CV requested {n_splits} folds but only {group_count} role groups exist"
+        )
+    splitter = GroupKFold(n_splits=n_splits)
+    return _evaluate_model_splits(
+        df,
+        splitter.split(df, groups=groups),
+        n_splits=n_splits,
+        validation_strategy="GroupKFold by role_name (held-out roles)",
+        group_count=group_count,
+    )
+
+
+def _evaluate_model_splits(
+    df: pd.DataFrame,
+    splits,
+    n_splits: int,
+    validation_strategy: str,
+    group_count: int | None = None,
+) -> dict[str, Any]:
+    """Score the three fixed models over already-defined validation splits."""
+    X = df[["role_name", "experience_years", "city", "skills_text", "source"]]
     y = df["salary_lpa"].values
 
     results: dict[str, dict[str, list[float]]] = {
@@ -43,7 +84,7 @@ def evaluate_models_cv(
         "Random Forest Regressor (100 Trees)": {"mae": [], "rmse": [], "r2": []},
     }
 
-    for fold, (train_idx, val_idx) in enumerate(kf.split(df), start=1):
+    for train_idx, val_idx in splits:
         train_df, val_df = df.iloc[train_idx], df.iloc[val_idx]
         X_train, X_val = X.iloc[train_idx], X.iloc[val_idx]
         y_train, y_val = y[train_idx], y[val_idx]
@@ -75,8 +116,11 @@ def evaluate_models_cv(
     summary = {
         "dataset_sample_size": len(df),
         "cv_folds": n_splits,
+        "validation_strategy": validation_strategy,
         "models": {},
     }
+    if group_count is not None:
+        summary["role_group_count"] = int(group_count)
 
     for model_name, metrics in results.items():
         summary["models"][model_name] = {
@@ -93,13 +137,16 @@ def evaluate_models_cv(
 
 def format_markdown_table(summary: dict[str, Any]) -> str:
     """Format benchmark results as a GitHub-flavored Markdown document."""
+    validation_strategy = summary.get(
+        "validation_strategy", f"{summary['cv_folds']}-Fold cross-validation"
+    )
     lines = [
         "# Pathfinder AI — Machine Learning Benchmark Report",
         "",
         "## Empirical Model Evaluation: Salary & Compensation Prediction",
         "",
         f"- **Dataset Sample Size**: {summary['dataset_sample_size']} observations (Indian Tech Job Market 2026 & Fresher Salary 2025)",
-        f"- **Validation Strategy**: {summary['cv_folds']}-Fold Stratified Cross-Validation",
+        f"- **Validation Strategy**: {validation_strategy}",
         "- **Target Variable**: Annual Compensation in LPA (Lakhs Per Annum)",
         "",
         "### Benchmark Results",
@@ -121,13 +168,39 @@ def format_markdown_table(summary: dict[str, Any]) -> str:
         "",
         "### Key Findings for Project Report & Defense",
         "",
-        "1. **Baseline Validity**: The domain-informed median lookup provides an initial baseline ($R^2 = 0.359$).",
-        "2. **Linear Modeling**: Regularized Ridge regression leverages skill TF-IDF and city features, improving $R^2$ to $0.471$ and reducing RMSE by ~9%.",
-        "3. **Non-linear Ensemble Advantage**: Random Forest achieves the lowest error ($MAE = 4.81$ LPA, $RMSE = 7.10$ LPA, $R^2 = 0.531$), confirming that combinations of specialized technical competencies (e.g. PyTorch + AWS with 2+ years experience) generate significant non-linear compensation premiums.",
+        f"1. **Baseline Validity**: The domain-informed median lookup provides an initial baseline ($R^2 = {summary['models']['Baseline (Role + Tier Median)']['r2_mean']:.3f}$).",
+        f"2. **Linear Modeling**: Regularized Ridge regression uses role, city, source, experience, and skill TF-IDF features ($R^2 = {summary['models']['Ridge Regression (Linear L2)']['r2_mean']:.3f}$).",
+        "3. **Scope and selection bias**: The posting source is weighted toward experienced data roles, while the fresher source is entry-level. `source` is included as a feature, and estimates are shown only for role families observed in training; they are not a salary guarantee.",
+        "4. **Data preparation**: Exact duplicate feature rows are removed before evaluation. Salaries retain the 150 LPA plausibility cap and are winsorized at the training set's 99th percentile.",
         "",
     ])
 
     return "\n".join(lines)
+
+
+def format_benchmark_report(
+    row_wise_summary: dict[str, Any], group_by_role_summary: dict[str, Any],
+) -> str:
+    """Report optimistic row-wise and stricter role-held-out estimates together."""
+    row_wise = format_markdown_table(row_wise_summary)
+    group_by_role = format_markdown_table(group_by_role_summary)
+    group_section = group_by_role.replace(
+        "# Pathfinder AI — Machine Learning Benchmark Report\n\n"
+        "## Empirical Model Evaluation: Salary & Compensation Prediction\n\n",
+        "## Role-held-out validation\n\n",
+        1,
+    )
+    group_section = group_section.replace("### Benchmark Results", "### Benchmark Results", 1)
+    return "\n".join([
+        row_wise.replace("### Benchmark Results", "## Row-wise validation", 1),
+        "",
+        group_section,
+        "",
+        "## Interpretation",
+        "Role-held-out scores test roles absent from training and are the more conservative generalization estimate. "
+        "Salary predictions remain supportive display evidence only; they never affect a recommendation or verdict.",
+        "",
+    ])
 
 
 def generate_benchmark_report(
@@ -143,7 +216,12 @@ def generate_benchmark_report(
         df = pd.read_csv(features_path)
 
     logger.info("Executing 5-Fold ML Benchmark...")
-    summary = evaluate_models_cv(df, n_splits=5)
+    row_wise_summary = evaluate_models_cv(df, n_splits=5)
+    group_by_role_summary = evaluate_models_grouped_cv(df, n_splits=5)
+    summary = {
+        "row_wise_cv": row_wise_summary,
+        "group_by_role_cv": group_by_role_summary,
+    }
 
     # Save JSON
     output_json.parent.mkdir(parents=True, exist_ok=True)
@@ -152,7 +230,7 @@ def generate_benchmark_report(
 
     # Save Markdown
     output_md.parent.mkdir(parents=True, exist_ok=True)
-    md_text = format_markdown_table(summary)
+    md_text = format_benchmark_report(row_wise_summary, group_by_role_summary)
     with open(output_md, "w", encoding="utf-8") as f:
         f.write(md_text)
 

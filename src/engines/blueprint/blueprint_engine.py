@@ -106,6 +106,8 @@ class BlueprintEngine:
             feasibility_status = "Intensive Schedule Required"
         else:
             feasibility_status = "Timeline Constrained (High Study Pace Needed)"
+        if verdict.verdict == "Reachable With Preparation":
+            feasibility_status = f"Reachable With Preparation · {feasibility_status}"
 
         milestones = self._build_milestones(
             total_weeks=total_weeks,

@@ -3,6 +3,71 @@ from src.engines.reality.reality_engine import RealityEngine
 from src.models.career_identity import CareerIdentity
 from src.models.career_role import CareerRole
 
+
+def _evidence(**overrides):
+    """Return complete, valid verdict evidence with explicit defaults."""
+    evidence = {
+        "skill_match": 60,
+        "core_skill_match": 60,
+        "missing_skills": [],
+        "timeline_feasible": True,
+        "timeline_gap_months": 0,
+        "timeline_match_score": 100,
+        "experience_match": True,
+        "experience_gap_years": 0,
+        "market_demand_score": 50,
+        "competition_score": 50,
+        "growth_score": 50,
+        "automation_risk_score": 20,
+        "average_salary_lpa": 6.0,
+        "portfolio_required": "No",
+        "career_interest_match": 0,
+        "negative_preference_conflict": False,
+    }
+    evidence.update(overrides)
+    return evidence
+
+
+def test_recommended_does_not_require_career_interest_match():
+    """Interest affects final scoring, not the Recommended eligibility gate."""
+    verdict = VerdictEngine().generate_verdict(
+        "Data Analyst", _evidence(career_interest_match=0)
+    )
+
+    assert verdict.verdict == "Recommended"
+
+
+def test_highly_recommended_requires_high_total_skill_match():
+    """Highly Recommended remains stricter than Recommended."""
+    verdict = VerdictEngine().generate_verdict(
+        "Data Analyst", _evidence(skill_match=80, career_interest_match=0)
+    )
+
+    assert verdict.verdict == "Highly Recommended"
+
+
+def test_student_internship_level_gap_can_be_recommended_with_limitation():
+    """A one-year gap for a student is internship-level, not a recommendation block."""
+    verdict = VerdictEngine().generate_verdict(
+        "Data Analyst",
+        _evidence(experience_match=False, experience_gap_years=1),
+        user_type="student",
+    )
+
+    assert verdict.verdict == "Recommended"
+    assert "Internship-level experience is expected for this career." in verdict.limitations
+
+
+def test_experience_gap_above_one_year_still_blocks_student_recommendation():
+    verdict = VerdictEngine().generate_verdict(
+        "Data Analyst",
+        _evidence(experience_match=False, experience_gap_years=1.5),
+        user_type="student",
+    )
+
+    assert verdict.verdict == "Neutral"
+
+
 def test_verdict_engine():
 
     user = CareerIdentity(
@@ -15,7 +80,7 @@ def test_verdict_engine():
         
         skills={
             "Python":"Intermediate",
-            "SQL":"Beginner",
+            "SQL":"Intermediate",
             "Pandas":"Intermediate"
         },
         
@@ -75,10 +140,7 @@ def test_verdict_engine():
             "Pandas"
         ],
 
-        preferred_skills=[
-            "Power BI",
-            "Statistics"
-        ],
+        preferred_skills=[],
 
         recommended_certifications=[
             "Google Data Analytics"
@@ -97,6 +159,10 @@ def test_verdict_engine():
 
     evidence = reality.evaluate(user, role)
 
+    # Regression: Intermediate fully meets every entry-level core requirement.
+    assert evidence["core_skill_match"] == 100
+    assert evidence["skill_match"] == 100
+
     engine = VerdictEngine()
 
     verdict = engine.generate_verdict(
@@ -104,7 +170,7 @@ def test_verdict_engine():
         evidence
     )
 
-    print(verdict)
+    assert verdict.verdict == "Highly Recommended"
 
 
 if __name__ == "__main__":

@@ -12,13 +12,17 @@ def main():
         source_name="Indian Tech Job Market 2026 (local supplied file)",
         source_url="https://www.kaggle.com/datasets/shree0910/india-tech-job-market-2026-23k-records",
         dataset_version="local-file-unknown-version", geography="India",
-        collection_date="2025-06-10",
     )
     import sqlite3
     with sqlite3.connect(DATABASE_PATH) as connection:
         pipeline = TechMarketPipeline(BASE_DIR / "resource" / "indian_tech_jobs_2026.csv", source)
         count = pipeline.run(connection)
-    print(f"Loaded {count} empirical market observations; mapping coverage: {pipeline.last_coverage.percent}% ({pipeline.last_coverage.mapped_rows}/{pipeline.last_coverage.total_rows} postings).")
+    coverage = pipeline.last_coverage
+    print(f"Loaded {count} empirical market observations; mapping coverage: {coverage.percent}% ({coverage.mapped_rows}/{coverage.total_rows} postings).")
+    print(f"Collection date derived from scraped_at: {pipeline.source.collection_date} (the filename says 2026; rows are scraped in 2025).")
+    print("Top unmapped titles:")
+    for title, count in pipeline.last_top_unmapped_titles:
+        print(f"- {title}: {count}")
 
 
 if __name__ == "__main__":

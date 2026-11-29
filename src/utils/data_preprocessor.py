@@ -30,8 +30,21 @@ class DataPreprocessor:
         print("Text standardized.")
         return self.dataframe
 
+    def normalize_role_characteristics(self):
+        """Persist role characteristics in the dataset's canonical pipe-delimited format."""
+        if "role_characteristics" in self.dataframe.columns:
+            def normalize(value):
+                text = str(value).strip()
+                if text.startswith("[") and text.endswith("]"):
+                    text = text[1:-1].replace("'", "").replace('"', "")
+                    return "|".join(item.strip() for item in text.split(",") if item.strip())
+                return "|".join(item.strip() for item in text.split("|") if item.strip())
+            self.dataframe["role_characteristics"] = self.dataframe["role_characteristics"].map(normalize)
+        return self.dataframe
+
     def process(self):
         self.remove_duplicates()
         self.handle_missing_values()
         self.standardize_text()
+        self.normalize_role_characteristics()
         return self.dataframe

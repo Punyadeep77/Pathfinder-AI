@@ -1,5 +1,7 @@
 from config.logging_config import get_logger
-from config.constants import DECISION_CONFIGURATIONS, SCORING_WEIGHTS
+from config.constants import (DECISION_CONFIGURATIONS, EMPIRICAL_DEMAND_FLOOR,
+                              EMPIRICAL_MARKET_SOURCE_ID, SCORING_WEIGHTS)
+import math
 
 from src.exceptions.recommendation_exceptions import (
     RecommendationError,
@@ -12,8 +14,8 @@ from src.models.career_identity import CareerIdentity
 from src.models.career_role import CareerRole
 from src.models.career_verdict import CareerVerdict
 
-from src.database.models import get_all_roles
-from src.database.models import get_market_observations, maximum_posting_count
+from src.database.models import get_all_roles, get_role_skill_stats
+from src.database.models import get_empirical_market_demand, get_market_observations
 from src.ml.salary_predictor import SalaryPredictor
 
 logger = get_logger(__name__)
@@ -37,13 +39,16 @@ class RecommendationService:
     def evaluate_role(self, user: CareerIdentity, role: CareerRole):
         """Low-level diagnostic evaluation; callers needing constraints use recommend/evaluate_all_roles."""
         evidence = self.reality_engine.evaluate(user, role, self.configuration)
-        verdict = self.verdict_engine.generate_verdict(role.role_name,evidence)
+        verdict = self.verdict_engine.generate_verdict(
+            role.role_name, evidence, user.user_type
+        )
 
         return verdict
     
     def evaluate_all_roles(self,
     user: CareerIdentity,
-    roles: list[CareerRole]):
+    roles: list[CareerRole],
+    include_ml_predictions: bool = True):
         results = []
 
         for role in roles:
@@ -58,7 +63,8 @@ class RecommendationService:
             else:
                 self._apply_empirical_market_evidence(verdict)
                 verdict.final_score = self.calculate_final_score(verdict)
-            self._apply_ml_predictions(verdict, user, role)
+            if include_ml_predictions:
+                self._apply_ml_predictions(verdict, user, role)
             self._attach_evidence_quality(verdict)
             results.append(verdict)
 
@@ -85,25 +91,51 @@ class RecommendationService:
                 experience_years=user.experience_years,
             )
             verdict.predicted_salary_lpa = prediction.predicted_salary_lpa
-            verdict.salary_range_lpa = (prediction.salary_min_lpa, prediction.salary_max_lpa)
+            verdict.salary_range_lpa = (
+                (prediction.salary_min_lpa, prediction.salary_max_lpa)
+                if prediction.salary_min_lpa is not None and prediction.salary_max_lpa is not None
+                else None
+            )
             verdict.salary_model_confidence = prediction.confidence
             verdict.salary_model_name = prediction.model_name
+            verdict.salary_model_mae_lpa = prediction.benchmark_mae_lpa
+            if prediction.predicted_salary_lpa is None:
+                verdict.uncertainty.append(
+                    f"The salary model has no training evidence for {role.role_name}; the controlled entry-level reference remains available."
+                )
         except Exception as error:
             logger.debug(f"ML salary prediction skipped for {role.role_name}: {error}")
 
     @staticmethod
     def _apply_empirical_market_evidence(verdict):
-        """Use aggregated observations only when the optional market tables exist."""
+        """Use validated mapped Kaggle postings as the demand source when available."""
         try:
             observations = get_market_observations(verdict.role_name)
             verdict.market_evidence = [dict(row) for row in observations]
-            posting = next((float(row["value"]) for row in observations if row["metric"] == "posting_count"), None)
-            maximum = maximum_posting_count() if posting is not None else None
-            if posting is not None and maximum:
-                verdict.market_demand_score = round(posting / maximum * 100, 2)
+            signal = get_empirical_market_demand(
+                verdict.role_name, EMPIRICAL_MARKET_SOURCE_ID
+            )
+            if signal:
+                maximum = signal["maximum_posting_count"]
+                count = signal["posting_count"]
+                # Validated postings are ranked with log scaling, specified in
+                # config rather than hidden as an arbitrary engine constant.
+                verdict.market_demand_score = round(
+                    EMPIRICAL_DEMAND_FLOOR
+                    + (100.0 - EMPIRICAL_DEMAND_FLOOR)
+                    * math.log1p(count) / math.log1p(maximum),
+                    2,
+                )
+                verdict.uncertainty.append(
+                    f"Market demand uses {signal['source_id']} posting evidence "
+                    f"({count:g} mapped postings; collected {signal['collected_at']})."
+                )
+            elif observations:
+                verdict.uncertainty.append(
+                    "No reviewed mapping exists in the priority market source; controlled role metadata remains the fallback."
+                )
         except Exception:
-            # Optional evidence must never make the controlled-data workflow fail.
-            verdict.uncertainty.append("Empirical market observations are not loaded; controlled reference data is used.")
+            verdict.uncertainty.append("Priority market evidence is unavailable; controlled role metadata remains the fallback.")
 
     @staticmethod
     def split_primary_and_exploration(recommendations):
@@ -119,9 +151,22 @@ class RecommendationService:
         )[:MAX_PRIMARY_RECOMMENDATIONS]
         exploration = [
             verdict for verdict in recommendations
-            if not verdict.is_recommended() and verdict.hard_constraint_status != "excluded"
+            if (
+                not verdict.is_recommended()
+                and verdict.verdict != "Reachable With Preparation"
+                and verdict.hard_constraint_status != "excluded"
+            )
         ]
         return primary, exploration
+
+    @staticmethod
+    def reachable_with_preparation(recommendations):
+        """Return viable non-primary paths separately from generic exploration."""
+        return [
+            verdict for verdict in recommendations
+            if verdict.verdict == "Reachable With Preparation"
+            and verdict.hard_constraint_status != "excluded"
+        ]
 
     @staticmethod
     def excluded(recommendations):
@@ -134,13 +179,11 @@ class RecommendationService:
             "market": (verdict.market_demand_score + verdict.growth_score + (100 - verdict.competition_score) + (100 - verdict.automation_risk_score)) / 4,
             "timeline": verdict.timeline_match_score,
             "experience": 100.0 if verdict.experience_match else max(0.0, 100 - verdict.experience_gap_years * 25),
-            "context": 100.0,
         }
         enabled = {
             "skill": self.configuration.get("skill", True),
             "interest": self.configuration["interest"], "market": self.configuration["market"],
             "timeline": self.configuration["timeline"], "experience": self.configuration["experience"],
-            "context": self.configuration["context"],
         }
         weights = {name: weight for name, weight in SCORING_WEIGHTS.items() if enabled[name]}
         verdict.component_scores = {name: round(components[name], 2) for name in weights}
@@ -174,6 +217,9 @@ class RecommendationService:
         return recommendations
 
     def build_role(self, row):
+        stats_by_skill = {}
+        for stat in get_role_skill_stats(row["role_id"]):
+            stats_by_skill.setdefault(stat["skill_name"].casefold(), dict(stat))
         return CareerRole(
             role_id=row["role_id"],
             role_name=row["role_name"],
@@ -205,15 +251,15 @@ class RecommendationService:
             portfolio_required=row["portfolio_required"],
             future_growth_roles=(row["future_growth_roles"] or "").split("|"),
             role_characteristics=self._parts(row["role_characteristics"]),
+            skill_stats=list(stats_by_skill.values()),
         )
 
     @staticmethod
     def _parts(value):
         value = (value or "").strip()
-        if value.startswith("[") and value.endswith("]"):
-            value = value[1:-1].replace("'", "").replace('"', "")
-            return [item.strip() for item in value.split(",") if item.strip()]
-        return [item.strip() for item in value.split("|") if item.strip()]
+        delimiter = "|" if "|" in value else ","
+        value = value.strip("[]").replace("'", "").replace('"', "")
+        return [item.strip() for item in value.split(delimiter) if item.strip()]
     
     def load_roles(self):
         rows = get_all_roles()

@@ -1,5 +1,5 @@
-from dataclasses import dataclass
-from typing import List
+from dataclasses import dataclass, field
+from typing import Any, List
 
 @dataclass
 class CareerRole:
@@ -37,6 +37,7 @@ class CareerRole:
     portfolio_required: str
     future_growth_roles: List[str]
     role_characteristics: List[str]
+    skill_stats: List[dict[str, Any]] = field(default_factory=list)
 
     def total_required_skills(self) -> int:
         return len(self.required_skills)

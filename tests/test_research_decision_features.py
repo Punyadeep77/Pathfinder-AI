@@ -12,6 +12,8 @@ from src.models.career_role import CareerRole
 from src.services.recommendation_service import RecommendationService
 from src.utils.market_pipeline import MarketSource, TechMarketPipeline
 from src.research.metrics import f1_at_k, mean_reciprocal_rank, ndcg_at_k, precision_at_k, recall_at_k
+from src.research.benchmark import LabelledPersona, evaluate_configuration, load_labelled_personas
+from src.engines.verdict.verdict_engine import VerdictEngine
 
 
 def identity(**changes):
@@ -45,6 +47,16 @@ def test_skill_alias_and_proficiency_are_normalized_and_weighted():
     assert "SQL" in evidence["partially_matched_skills"]
     assert evidence["skill_match"] == pytest.approx(44.44)
     assert evidence["optional_missing_skills"] == ["Power BI"]
+
+
+def test_curated_role_skill_stats_override_seed_skills_and_label_the_source():
+    evidence = RealityEngine().skill_evidence(
+        identity(skills={"SQL": "Intermediate"}),
+        role(skill_stats=[{"skill_name": "SQL", "importance": "Core", "source_id": "test"}]),
+    )
+
+    assert evidence["skill_evidence_source"] == "curated_role_skill_stats"
+    assert evidence["skill_match"] == 100
 
 
 def test_skill_normalization_is_configurable_and_merges_highest_alias_level():
@@ -81,6 +93,16 @@ def test_constraints_can_be_audited_or_disabled_without_affecting_baseline_score
     assert unblocked.final_score == baseline_without_preference.final_score
 
 
+def test_service_preserves_fresher_type_for_internship_level_experience_gap():
+    verdict = RecommendationService().evaluate_all_roles(
+        identity(user_type="fresher"),
+        [role(minimum_experience_years=1, required_skills=["Python"], preferred_skills=[])],
+    )[0]
+
+    assert verdict.verdict == "Recommended"
+    assert "Internship-level experience is expected for this career." in verdict.limitations
+
+
 @pytest.mark.parametrize("preference,override", [
     ("no_networking", {"networking_required": "High"}),
     ("no_client_facing", {"client_interaction": "High"}),
@@ -104,6 +126,84 @@ def test_learning_capacity_changes_estimated_preparation_not_skill_evidence():
     slow = engine.evaluate(identity(learning_hours_week=4), role())
     assert slow["estimated_preparation_months"] > fast["estimated_preparation_months"]
     assert slow["skill_match"] == fast["skill_match"]
+
+
+def test_timeline_assessments_use_each_window_not_the_global_minimum():
+    user = identity(timeline_months=3, timelines=[
+        {"context": "urgent", "minimum_months": 3, "maximum_months": 3},
+        {"context": "long_term", "minimum_months": 24, "maximum_months": 24},
+    ])
+    ai_engineer = role(role_name="AI Engineer", preparation_months=12, required_skills=[], preferred_skills=[])
+
+    assessments = RealityEngine().timeline_assessments(user, ai_engineer)
+
+    assert [(item["context"], item["timeline_feasible"]) for item in assessments] == [
+        ("urgent", False), ("long_term", True),
+    ]
+
+
+def test_interest_matching_uses_related_families_and_whole_words_only():
+    engine = RealityEngine()
+    data_analyst = role(role_name="Data Analyst", domain="Data Analytics")
+    business_analyst = role(role_name="Business Analyst", domain="Business Analytics")
+    maintenance = role(role_name="Maintenance Engineer", domain="Maintenance Engineering")
+
+    assert engine.career_interest_match(identity(career_interests=["Data Analyst"]), data_analyst) == 100
+    assert engine.career_interest_match(identity(career_interests=["Data Analyst"]), business_analyst) == 50
+    assert engine.career_interest_match(identity(career_interests=["AI"]), maintenance) == 0
+
+
+def test_highly_recommended_requires_a_feasible_timeline():
+    evidence = {
+        "skill_match": 90, "core_skill_match": 90, "missing_skills": [],
+        "timeline_feasible": False, "timeline_gap_months": 1, "timeline_match_score": 90,
+        "timeline_assessments": [], "experience_match": True, "experience_gap_years": 0,
+        "market_demand_score": 80, "competition_score": 30, "growth_score": 80,
+        "automation_risk_score": 20, "average_salary_lpa": 8, "portfolio_required": "No",
+        "career_interest_match": 100, "negative_preference_conflict": False,
+    }
+
+    assert VerdictEngine().generate_verdict("Test Role", evidence).verdict != "Highly Recommended"
+
+
+def test_final_score_excludes_non_informative_context_component():
+    verdict = RecommendationService().evaluate_all_roles(identity(), [role()])[0]
+
+    assert "context" not in verdict.component_scores
+
+
+def test_feasible_core_coverage_is_recommended_without_interest_gate():
+    student = identity(
+        current_year="3rd Year", timeline_months=12,
+        skills={"Python": "Intermediate", "SQL": "Intermediate"}, career_interests=[],
+    )
+    analytics = role(required_skills=["Python", "SQL", "Excel"], preferred_skills=[], preparation_months=6)
+    service = RecommendationService()
+    results = service.add_alternatives_and_counterfactuals(service.evaluate_all_roles(student, [analytics]))
+    primary, exploration = service.split_primary_and_exploration(results)
+
+    assert results[0].verdict == "Recommended"
+    assert primary == results
+    assert exploration == []
+    assert service.reachable_with_preparation(results) == []
+    assert results[0].estimated_preparation_months > 0
+
+
+
+def test_feasible_data_scientist_interest_is_not_not_recommended_currently():
+    student = identity(
+        current_year="3rd Year", timeline_months=12, skills={"Python": "Beginner"},
+        career_interests=["Data Scientist"],
+    )
+    data_scientist = role(
+        role_name="Data Scientist", domain="Data Science", preparation_months=6,
+        required_skills=["Python", "SQL", "Pandas"], preferred_skills=[],
+    )
+
+    verdict = RecommendationService().evaluate_all_roles(student, [data_scientist])[0]
+
+    assert verdict.timeline_feasible
+    assert verdict.verdict == "Reachable With Preparation"
 
 
 def test_hard_constraint_is_excluded_before_and_never_enters_recommendations():
@@ -157,10 +257,16 @@ def test_metric_edge_cases_and_violation_rate_semantics():
     assert f1_at_k(["A"], set(), 1) is None
     assert ndcg_at_k(["A"], set(), 1) is None
     assert ndcg_at_k(["A", "A"], {"A"}, 2) == 1.0
+    # Profiles without expert relevance labels are excluded from MRR rather
+    # than silently counted as a miss.
+    assert mean_reciprocal_rank([(["A"], set()), (["B"], {"B"})]) == 1.0
+    assert mean_reciprocal_rank([(["A"], set())]) == 0.0
     blocked = role(networking_required="High")
     clear = role(role_id=2, networking_required="Low")
     assert constraint_violation_rate([blocked, clear], ["no_networking"]) == 0.5
-    assert constraint_violation_rate([], ["no_networking"]) is None
+    # An empty recommendation list has zero observed violations; it is not an
+    # undefined profile and therefore remains in the aggregate denominator.
+    assert constraint_violation_rate([], ["no_networking"]) == 0.0
 
 
 def test_constraint_violation_rate_distinguishes_constraints_off_from_full_mode():
@@ -173,6 +279,32 @@ def test_constraint_violation_rate_distinguishes_constraints_off_from_full_mode(
     assert RecommendationService.excluded(full)[0].role_name == blocked.role_name
     assert RecommendationService.split_primary_and_exploration(full)[0] == []
     assert off[0].hard_constraint_status == "clear"
+
+
+def test_synthetic_persona_benchmark_is_reviewable_and_balanced():
+    personas = load_labelled_personas()
+    assert len(personas) == 48
+    assert {persona.identity.user_type for persona in personas} == {
+        "student", "fresher", "career_switcher", "professional"
+    }
+    assert all(persona.acceptable_roles for persona in personas)
+    assert all(persona.label_status == "expert_review_required" for persona in personas)
+
+
+def test_configuration_benchmark_reports_all_requested_metrics_without_salary_model():
+    persona = LabelledPersona(
+        persona_id="test_persona",
+        identity=identity(career_interests=[]),
+        acceptable_roles=frozenset({"Data Analyst"}),
+        label_status="expert_review_required",
+        label_notes="test",
+    )
+    result = evaluate_configuration([persona], [role()], "skill_only", k=1)
+    assert result == {
+        "configuration": "skill_only", "k": 1, "persona_count": 1,
+        "precision_at_k": 1.0, "recall_at_k": 1.0, "ndcg_at_k": 1.0,
+        "mrr": 1.0, "constraint_violation_rate": 0.0,
+    }
 
 
 def test_tech_market_pipeline_rejects_duplicate_postings_and_loads_observations(tmp_path):

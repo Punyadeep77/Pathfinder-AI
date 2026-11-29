@@ -18,6 +18,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+import sklearn
 
 from config.logging_config import get_logger
 from config.settings import BASE_DIR, PROCESSED_DATA_DIR
@@ -33,14 +34,16 @@ DEFAULT_FEATURES_PATH = PROCESSED_DATA_DIR / "market_salary_features.csv"
 class SalaryPredictionResult:
     """Structured result of empirical ML salary inference."""
     role_name: str
-    predicted_salary_lpa: float
-    salary_min_lpa: float
-    salary_max_lpa: float
-    baseline_salary_lpa: float
+    predicted_salary_lpa: float | None
+    salary_min_lpa: float | None
+    salary_max_lpa: float | None
+    baseline_salary_lpa: float | None
     model_name: str
     confidence: str
     experience_years: float
     recognized_skills: list[str]
+    training_sample_count: int = 0
+    benchmark_mae_lpa: float | None = None
 
 
 class BaselineMedianPredictor:
@@ -87,13 +90,16 @@ class SalaryPredictor:
         self.baseline = BaselineMedianPredictor()
         self.is_fitted: bool = False
         self.training_roles: set[str] = set()
+        self.training_role_counts: dict[str, int] = {}
         self.vocabulary_: set[str] = set()
+        self.sklearn_version = sklearn.__version__
+        self.benchmark_mae_lpa: float | None = None
 
     @staticmethod
     def _build_preprocessor() -> ColumnTransformer:
         return ColumnTransformer(
             transformers=[
-                ("cat", OneHotEncoder(handle_unknown="ignore"), ["role_name", "city"]),
+                ("cat", OneHotEncoder(handle_unknown="ignore"), ["role_name", "city", "source"]),
                 ("num", StandardScaler(), ["experience_years"]),
                 ("text", TfidfVectorizer(max_features=120, token_pattern=r"(?u)\b\w+\b"), "skills_text"),
             ]
@@ -101,16 +107,17 @@ class SalaryPredictor:
 
     def fit(self, df: pd.DataFrame) -> "SalaryPredictor":
         """Fit the ML model and baseline on cleaned salary features."""
-        required = {"role_name", "experience_years", "city", "skills_text", "salary_lpa"}
+        required = {"role_name", "experience_years", "city", "skills_text", "salary_lpa", "source"}
         missing = required - set(df.columns)
         if missing:
             raise ETLError(f"Training data missing required columns: {sorted(missing)}")
 
-        X = df[["role_name", "experience_years", "city", "skills_text"]]
+        X = df[["role_name", "experience_years", "city", "skills_text", "source"]]
         y = df["salary_lpa"].values
 
         self.baseline.fit(df)
         self.training_roles = set(df["role_name"].unique())
+        self.training_role_counts = df["role_name"].value_counts().to_dict()
 
         preprocessor = self._build_preprocessor()
         if self.model_type == "ridge":
@@ -160,28 +167,29 @@ class SalaryPredictor:
         clean_tokens = [re.sub(r"\s+", " ", s).strip().lower() for s in raw_skills if s]
         skills_text = ", ".join(clean_tokens)
 
-        # Calculate baseline salary
-        base_sal = round(self.baseline.predict_one(role_name, experience_years), 2)
-
-        if not self.is_fitted or self.pipeline is None:
-            # Graceful fallback when model is not fitted
+        if not self.is_fitted or self.pipeline is None or role_name not in self.training_roles:
             return SalaryPredictionResult(
                 role_name=role_name,
-                predicted_salary_lpa=base_sal,
-                salary_min_lpa=round(base_sal * 0.8, 2),
-                salary_max_lpa=round(base_sal * 1.25, 2),
-                baseline_salary_lpa=base_sal,
-                model_name="Baseline Median (Unfitted ML Fallback)",
-                confidence="Low",
+                predicted_salary_lpa=None,
+                salary_min_lpa=None,
+                salary_max_lpa=None,
+                baseline_salary_lpa=None,
+                model_name="No model evidence",
+                confidence="Insufficient data",
                 experience_years=experience_years,
                 recognized_skills=clean_tokens[:5],
+                training_sample_count=self.training_role_counts.get(role_name, 0),
+                benchmark_mae_lpa=self.benchmark_mae_lpa,
             )
+
+        base_sal = round(self.baseline.predict_one(role_name, experience_years), 2)
 
         input_df = pd.DataFrame([{
             "role_name": role_name,
             "experience_years": float(experience_years),
             "city": city,
             "skills_text": skills_text,
+            "source": "candidate_profile",
         }])
 
         pred_val = float(self.pipeline.predict(input_df)[0])
@@ -192,7 +200,11 @@ class SalaryPredictor:
         recognized = [s for s in clean_tokens if any(w in self.vocabulary_ for w in s.split())]
         skill_coverage = len(recognized) / max(1, len(clean_tokens))
 
-        if role_known and skill_coverage >= 0.5:
+        sample_count = self.training_role_counts.get(role_name, 0)
+        if sample_count < 30:
+            confidence = "Low"
+            spread = 0.35
+        elif role_known and skill_coverage >= 0.5:
             confidence = "High"
             spread = 0.18
         elif role_known or skill_coverage >= 0.3:
@@ -215,6 +227,8 @@ class SalaryPredictor:
             confidence=confidence,
             experience_years=experience_years,
             recognized_skills=recognized,
+            training_sample_count=sample_count,
+            benchmark_mae_lpa=self.benchmark_mae_lpa,
         )
 
     def save(self, file_path: Path = DEFAULT_MODEL_PATH) -> None:
@@ -235,8 +249,14 @@ class SalaryPredictor:
         if model_path.exists():
             try:
                 loaded = joblib.load(model_path)
-                if isinstance(loaded, cls) and loaded.is_fitted:
+                if (
+                    isinstance(loaded, cls)
+                    and loaded.is_fitted
+                    and getattr(loaded, "sklearn_version", None) == sklearn.__version__
+                ):
+                    loaded.benchmark_mae_lpa = cls._benchmark_mae()
                     return loaded
+                logger.warning("Cached salary model is stale or built with a different scikit-learn version. Retraining...")
             except Exception as e:
                 logger.warning(f"Could not load cached model: {e}. Retraining...")
 
@@ -248,9 +268,27 @@ class SalaryPredictor:
             df = prepare_salary_features()
 
         predictor.fit(df)
+        predictor.benchmark_mae_lpa = cls._benchmark_mae()
         try:
             predictor.save(model_path)
         except Exception as e:
             logger.warning(f"Could not cache trained model: {e}")
 
         return predictor
+
+    @staticmethod
+    def _benchmark_mae() -> float | None:
+        report_path = PROCESSED_DATA_DIR / "ml_benchmark_report.json"
+        if not report_path.exists():
+            return None
+        try:
+            import json
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            # Prefer the role-held-out result when it is available: it is the
+            # conservative error estimate for a role that was absent from a
+            # validation fold. Older reports retain the original flat schema.
+            summary = report.get("group_by_role_cv", report)
+            return float(summary["models"]["Random Forest Regressor (100 Trees)"]["mae_mean_lpa"])
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            logger.warning("Could not read salary-model benchmark error: %s", error)
+            return None

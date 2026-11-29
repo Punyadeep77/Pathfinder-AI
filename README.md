@@ -3,8 +3,8 @@
 Purpose: Introduce Pathfinder, its local quick start, and its verified status summary.
 
 An evidence-driven career decision-intelligence platform.
-Pathfinder takes a person's situation in plain language — skills, education or experience, interests, what they don't want, time available — and evaluates career directions against structured seed role data. Every result comes with evidence. The current discussion is deterministic; any future LLM explanation must not make the decision.
-Status: terminal and Streamlit rule-based flows are implemented. The Streamlit presentation layer provides guest entry, a conversational clarification flow, evidence-based recommendation cards, and compact exploration. Seed-data ETL/SQLite is implemented; scraping, live updates, ML, and LLM-provider integration are not. See [Current State](docs/CURRENT_STATE.md) for verified details and environment-limited checks.
+Pathfinder takes a person's situation in plain language — skills, education or experience, interests, what they don't want, time available — and evaluates career directions against structured seed role data. Every result comes with evidence. Career discussion retrieves verified local evidence and can use a local Ollama endpoint; when unavailable, it uses a deterministic fallback. The LLM never makes a decision.
+Status: terminal and Streamlit rule-based flows are implemented. The Streamlit presentation layer provides guest entry, conversational clarification, evidence-based recommendation cards, reachable-with-preparation paths, compact exploration, and evidence discussion. Seed-data ETL/SQLite, opt-in market ingestion, supportive salary ML, and local RAG/Ollama integration with fallback are implemented; scraping and live updates are not. See [Current State](docs/CURRENT_STATE.md) for verified details and environment-limited checks.
 Why it exists
 People choosing a career get conflicting advice ("learn DSA", "DSA doesn't matter", "AI is the future"). The problem is not missing information — it is missing personalized, evidence-based decision-making. Pathfinder asks:
 Given this person's actual profile, constraints, preferences, timeline and market reality, which career directions make sense right now?
@@ -36,7 +36,7 @@ Presentation
    ├─ Excluded / low-priority paths (and why)
    └─ Explore More Options (clearly separate from the verdict)
       ↓
-Optional future LLM discussion (explains verified results only)
+Optional local Ollama discussion (explains verified results only; deterministic fallback when unavailable)
 Data pipeline (separate from decision logic):
 text
 Sources → Scraper → Raw data → Validate → Clean → Normalize (titles, skills)
@@ -49,7 +49,7 @@ Graduate with Python/Pandas skills and two certifications	Current position, comp
 Working professional wanting a higher salary	Transferable skills, target roles, transition difficulty, gaps, realistic timeline
 The current UI uses the detected user type to decide required clarification; user-type-specific dashboards are not implemented.
 Update Market Data (proposed V2)
-The intended flow is scraper → validation/cleaning → versioned dataset → database update, with fallback to the last valid dataset. No scraper, update action, versioning, or fallback implementation exists yet.
+The local pipeline builds raw sources through validation, cleaning, normalization, staging, and curated promotion. It logs rejected market rows with reasons and keeps the last valid dataset if a staged build fails. No scraper, update action, or dataset versioning workflow exists yet.
 Multi-domain
 The schema and engines are domain-neutral. Technology is first because data is available; healthcare, law and other domains are added by adding data, not by changing engines.
 Current Status
@@ -57,26 +57,30 @@ Current Status
 | Area | Status | Notes |
 | --- | --- | --- |
 | Natural-language input | Implemented+verified | Regex/CSV-vocabulary extraction, user-type detection, and targeted clarification; branch parsing and multiple timelines have confirmed gaps. |
-| Career Identity, Reality, Verdict | Implemented+verified | Rule-based evidence and ranking; aliases normalize before proficiency-aware matching and hard exclusions precede ranking. |
+| Career Identity, Reality, Verdict | Implemented+verified | Rule-based evidence and ranking; aliases normalize before proficiency-aware matching, related role families receive deterministic interest evidence, hard exclusions precede ranking, and Reachable With Preparation remains non-primary. |
 | Negative preferences | Implemented+verified | Five structured negative preferences can exclude a conflicting role from primary recommendations. |
-| Seed data | Implemented+verified | 29 roles (24 IT, 5 manufacturing/engineering) and 101 skills; market values are seed values. |
-| ETL → SQLite | Implemented+verified | `pipeline.py` completed in a throwaway copy. |
+| Seed data | Implemented+verified | 29 roles (24 IT, 5 manufacturing/engineering) and 111 skills; market values are seed values. |
+| ETL → SQLite | Implemented+verified | `python pipeline.py` regenerates and loads 29 roles and 111 skills. |
 | Streamlit UI/dashboard | Implemented+verified | Guest demo entry, conversational clarification, deterministic analysis/results, primary recommendation evidence and compact exploration are covered by AppTest. Server binding remains environment-limited in this sandbox. |
-| Optional empirical market ingestion | Implemented+verified | Validates and aggregates the supplied tech-job CSV into SQLite observations; no scraping or automatic updates. |
-| Scraper, analytics/ML, LLM provider | Not implemented | No live collection or provider integration. |
+| Optional empirical market ingestion | Implemented+verified | `python -m scripts.ingest_market_data` validates, maps, reports coverage/unmapped titles, and aggregates the supplied tech-job CSV; controlled demand scores are not overwritten. |
+| Salary ML | Implemented+verified | Source-aware salary-range model with benchmarked error; unseen role families return no model evidence rather than an estimate. |
+| Scraper and live updates | Not implemented | No live collection or automatic updates. |
+| Grounded RAG and local Ollama | Implemented; endpoint environment-dependent | Retrieves local verified evidence and attempts a 30-second local Ollama call; deterministic fallback is used when Ollama is unavailable. |
 
 Data provenance is limited: source URLs, licenses, raw source files, and supplied dates are unknown or unavailable in the repository. See [MARKET_DATA.md](docs/MARKET_DATA.md).
 Known limitations (kept honest)
-Career-interest extraction can misfire on branch names (e.g. "CSE (Data Science)" read as an interest).
-Recommendations for users with no skills, or outside the current technology-heavy and small mechanical/manufacturing seed coverage, are weak.
+Extraction is deterministic and controlled-vocabulary based; uncommon wording or skills outside the taxonomy may require clarification.
+Recommendations outside the current technology-heavy and small mechanical/manufacturing seed coverage remain weak.
 Ranking weights are manually chosen and not yet validated against real data.
+The supplied market-posting file maps only reviewed lexical title variants and is skewed toward data roles; its posting counts are evidence only, not demand-score replacements.
+Salary ML covers only role families present in its training data; other roles intentionally show no model evidence.
 Tech stack (V2 is local-first and costs ₹0)
 Area	Choice
 Language / data	Python, Pandas, NumPy
 Storage	SQLite (SQLAlchemy only if it earns its place)
 Collection	requests/BeautifulSoup, Scrapy or Playwright where a source needs it
-Analytics / ML	scikit-learn, only for an evaluated, justified task (e.g. skill-demand or role similarity)
-LLM	No provider integration; deterministic evidence discussion only
+Analytics / ML	scikit-learn, used for evaluated supportive salary-range estimates only
+LLM	Optional local Ollama integration with deterministic evidence-discussion fallback
 UI	Streamlit + Plotly
 Quality	pytest, Git/GitHub
 No paid APIs, no cloud services, no secrets required to run. Anything beyond this list needs a recorded decision in docs/DECISIONS.md.
@@ -115,13 +119,13 @@ Layering rule: UI → services → engines/context → models/database. Engines 
 Engineering guarantees
 Explainable decisions: verdicts come from deterministic rules with visible evidence.
 Validated data only: data failing validation is rejected, not silently fixed.
-Fail safe (planned): scraper/LLM failure should degrade gracefully; no scraper or LLM provider exists yet.
+Fail safe: unavailable local Ollama falls back to deterministic, evidence-grounded discussion; staged dataset builds retain the last valid curated dataset on failure.
 Reproducible (partial): direct dependencies are pinned and the test suite passes in the workspace; fresh-install verification was blocked by unavailable network access.
 Private by default: user input stays on the local machine; raw user text is not written to logs.
 Further roadmap
 Improve input understanding and constraint coverage.
-Add a market-data pipeline, Update Market Data, dataset versioning, and fallback.
+Add an Update Market Data action, dataset versioning, and source collection.
 Add evaluated ML only where justified.
-Add optional LLM explanation/discussion over verified evidence.
+Improve optional local LLM explanation/discussion over verified evidence.
 License / Author
 Author: Punyadeep Kaushik. License: to be decided before the repository is made public.

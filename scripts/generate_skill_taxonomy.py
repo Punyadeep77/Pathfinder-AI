@@ -920,6 +920,16 @@ def create_skill_taxonomy():
         {"skill_id": 99, "skill_name": "Preventive Maintenance", "category": "Mechanical Engineering", "subcategory": "Maintenance", "description": "Planned maintenance and reliability practices", "importance_level": "Important", "is_active": "Yes"},
         {"skill_id": 100, "skill_name": "Lean Manufacturing", "category": "Mechanical Engineering", "subcategory": "Manufacturing", "description": "Waste reduction and continuous improvement", "importance_level": "Important", "is_active": "Yes"},
         {"skill_id": 101, "skill_name": "GD&T", "category": "Mechanical Engineering", "subcategory": "Design", "description": "Geometric dimensioning and tolerancing", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 102, "skill_name": "Excel", "category": "Data Analysis", "subcategory": "Spreadsheet", "description": "Spreadsheet analysis and reporting", "importance_level": "Core", "is_active": "Yes"},
+        {"skill_id": 103, "skill_name": "Kafka", "category": "Big Data", "subcategory": "Streaming", "description": "Distributed event streaming platform", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 104, "skill_name": "Creo", "category": "Mechanical Engineering", "subcategory": "CAD", "description": "Parametric mechanical design software", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 105, "skill_name": "5S", "category": "Manufacturing", "subcategory": "Lean", "description": "Workplace organization method", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 106, "skill_name": "Root Cause Analysis", "category": "Quality Engineering", "subcategory": "Problem Solving", "description": "Structured defect investigation", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 107, "skill_name": "ISO 9001", "category": "Quality Engineering", "subcategory": "Standards", "description": "Quality management standard", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 108, "skill_name": "Six Sigma", "category": "Quality Engineering", "subcategory": "Process Improvement", "description": "Data-driven quality improvement methodology", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 109, "skill_name": "Hydraulics", "category": "Mechanical Engineering", "subcategory": "Maintenance", "description": "Fluid power systems", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 110, "skill_name": "Pneumatics", "category": "Mechanical Engineering", "subcategory": "Maintenance", "description": "Compressed-air systems", "importance_level": "Important", "is_active": "Yes"},
+        {"skill_id": 111, "skill_name": "PLC", "category": "Manufacturing", "subcategory": "Automation", "description": "Programmable logic controllers", "importance_level": "Important", "is_active": "Yes"},
     ])
     logger.info("Generating skill taxonomy dataset...")
     df = pd.DataFrame(skills)

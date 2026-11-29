@@ -203,6 +203,7 @@ class ContextEngine:
             "career_interests": (
                 data.get("career_interests") or []
             ),
+            "user_type": context.user_type,
         }
 
         return self.identity_engine.build_identity(profile)

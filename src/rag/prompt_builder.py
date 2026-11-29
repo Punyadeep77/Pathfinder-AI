@@ -39,12 +39,18 @@ def build_rag_prompt(
         f"- Timeline Feasible: {verdict.timeline_feasible} (Gap: {verdict.timeline_gap_months} months)\n"
     )
 
-    if verdict.predicted_salary_lpa > 0:
-        candidate_summary += (
-            f"- Empirical ML Salary Prediction: ₹{verdict.predicted_salary_lpa:.1f} LPA "
-            f"(Range: ₹{verdict.salary_range_lpa[0]:.1f} - ₹{verdict.salary_range_lpa[1]:.1f} LPA, "
-            f"Confidence: {verdict.salary_model_confidence or 'Medium'})\n"
+    if verdict.predicted_salary_lpa is not None and verdict.salary_range_lpa is not None:
+        benchmark_mae = (
+            f"₹{verdict.salary_model_mae_lpa:.1f} LPA"
+            if verdict.salary_model_mae_lpa is not None else "not available"
         )
+        candidate_summary += (
+            f"- Empirical ML Salary Range: ₹{verdict.salary_range_lpa[0]:.1f} - ₹{verdict.salary_range_lpa[1]:.1f} LPA "
+            f"(Confidence: {verdict.salary_model_confidence or 'Medium'}; benchmark MAE: "
+            f"{benchmark_mae})\n"
+        )
+    elif verdict.salary_model_confidence == "Insufficient data":
+        candidate_summary += "- Empirical ML Salary Prediction: no role-specific model evidence.\n"
     candidate_summary += f"- Controlled Market Baseline Salary: ₹{verdict.average_salary_lpa:.1f} LPA\n"
 
     blueprint_summary = ""

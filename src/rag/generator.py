@@ -49,6 +49,10 @@ class DeterministicFallbackGenerator:
         # 1. Why / Reasons / Verdict
         if any(w in q for w in ("why", "reason", "verdict", "recommend", "fit", "status")):
             parts = [f"**Verdict for {verdict.role_name}**: {verdict.verdict} (Score: {verdict.final_score}/100)."]
+            if verdict.verdict == "Reachable With Preparation":
+                parts.append(
+                    f"This path is feasible with focused preparation over approximately {verdict.estimated_preparation_months} month(s)."
+                )
             if verdict.reasons:
                 parts.append("Key reasons: " + "; ".join(verdict.reasons) + ".")
             if verdict.strengths:
@@ -75,12 +79,13 @@ class DeterministicFallbackGenerator:
         # 3. Salary / Compensation / Pay
         if any(w in q for w in ("salary", "pay", "compensation", "lpa", "money", "package", "earn")):
             parts = [f"**Compensation Intelligence for {verdict.role_name}**:"]
-            if verdict.predicted_salary_lpa > 0:
+            if verdict.predicted_salary_lpa is not None and verdict.salary_range_lpa is not None:
                 parts.append(
-                    f"Personalized ML Estimate: **₹{verdict.predicted_salary_lpa:.1f} LPA** "
-                    f"(Estimated Range: ₹{verdict.salary_range_lpa[0]:.1f} – ₹{verdict.salary_range_lpa[1]:.1f} LPA, "
-                    f"Model Confidence: {verdict.salary_model_confidence or 'Medium'})."
+                    f"Personalized ML Range: **₹{verdict.salary_range_lpa[0]:.1f} – ₹{verdict.salary_range_lpa[1]:.1f} LPA** "
+                    f"(Model Confidence: {verdict.salary_model_confidence or 'Medium'})."
                 )
+            elif verdict.salary_model_confidence == "Insufficient data":
+                parts.append("No role-specific salary-model evidence is available for this role.")
             parts.append(f"General Market Reference: ₹{verdict.average_salary_lpa:.1f} LPA.")
             return " ".join(parts) + citations_str
 
@@ -132,7 +137,7 @@ class GroundedCareerGenerator:
         retriever: Optional[MarketKnowledgeRetriever] = None,
         ollama_url: str = "http://localhost:11434/api/generate",
         model_name: str = "llama3.2",
-        timeout_seconds: float = 2.0,
+        timeout_seconds: float = 30.0,
     ):
         self.retriever = retriever or MarketKnowledgeRetriever()
         self.ollama_url = ollama_url

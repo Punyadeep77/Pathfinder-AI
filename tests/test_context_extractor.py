@@ -44,6 +44,63 @@ def test_extracts_taxonomy_skills_and_local_proficiency():
     assert extracted["skills"]["Python"] == "Intermediate"
 
 
+def test_extracts_direct_skill_proficiency_without_leaking_to_nearby_skills():
+    extracted = ContextExtractor().extract(
+        "advanced Python, beginner in SQL, intermediate Java, basic Excel, and expert in Pandas"
+    )
+
+    assert {"Python", "SQL", "Java", "Excel", "Pandas"} <= set(extracted["skills"])
+    assert {skill: extracted["skills"][skill] for skill in ("Python", "SQL", "Java", "Excel", "Pandas")} == {
+        "Python": "Advanced", "SQL": "Beginner", "Java": "Intermediate", "Excel": "Beginner", "Pandas": "Expert",
+    }
+
+
+def test_explicit_knowledge_list_is_intermediate_but_basic_wording_still_wins():
+    extracted = ContextExtractor().extract("I know Python, SQL, and Pandas, but have basic Excel.")
+
+    assert {skill: extracted["skills"][skill] for skill in ("Python", "SQL", "Pandas", "Excel")} == {
+        "Python": "Intermediate", "SQL": "Intermediate", "Pandas": "Intermediate", "Excel": "Beginner",
+    }
+
+
+def test_labelled_skill_list_defaults_to_intermediate():
+    extracted = ContextExtractor().extract("Skills: Python, SQL")
+
+    assert {skill: extracted["skills"][skill] for skill in ("Python", "SQL")} == {
+        "Python": "Intermediate", "SQL": "Intermediate",
+    }
+
+
+def test_education_ignores_lowercase_be_and_prefers_btech():
+    extracted = ContextExtractor().extract(
+        "I want to be a data scientist. B.Tech 3rd year, Python, 6 months"
+    )
+
+    assert extracted["education"] == "B.Tech"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_interest"),
+    [
+        ("I want to be a data scientist.", "Data Scientist"),
+        ("I want to work in AI.", "Artificial Intelligence"),
+        ("I am aiming for a Cloud Engineer role.", "Cloud Engineer"),
+        ("I want to work as a Data Analyst.", "Data Analyst"),
+    ],
+)
+def test_extracts_career_interests_from_goal_variations(text, expected_interest):
+    assert expected_interest in ContextExtractor().extract(text)["career_interests"]
+
+
+def test_extracts_reviewed_behavioural_interest_without_misreading_education():
+    extracted = ContextExtractor().extract(
+        "I am a BTech student in Computer Science and Data Science. "
+        "I like working with data and building dashboards."
+    )
+
+    assert extracted["career_interests"] == ["Data Analytics"]
+
+
 @pytest.mark.parametrize(
     ("text", "expected_timeline"),
     [
@@ -62,6 +119,13 @@ def test_extracts_taxonomy_skills_and_local_proficiency():
                 {"context": "off_campus", "minimum_months": 7, "maximum_months": 7},
             ],
         ),
+        (
+            "I have 6 months or 2 years to prepare",
+            [
+                {"context": "general", "minimum_months": 6, "maximum_months": 6},
+                {"context": "general", "minimum_months": 24, "maximum_months": 24},
+            ],
+        ),
     ],
 )
 def test_extracts_single_and_contextual_timelines_without_collapsing(text, expected_timeline):
@@ -72,6 +136,18 @@ def test_extracts_single_and_contextual_timelines_without_collapsing(text, expec
         assert extracted["timeline_months"] == 3
     else:
         assert extracted["timeline_months"] is None
+
+
+def test_experience_duration_is_not_treated_as_a_preparation_timeline():
+    extracted = ContextExtractor().extract(
+        "I have 2 years of experience. I have 8 months to prepare."
+    )
+
+    assert extracted["experience_years"] == 2
+    assert extracted["timelines"] == [
+        {"context": "general", "minimum_months": 8, "maximum_months": 8}
+    ]
+    assert extracted["timeline_months"] == 8
 
 
 def test_contextual_timeline_satisfies_clarification_and_reaches_reality_engine():
@@ -96,7 +172,7 @@ def test_contextual_timeline_satisfies_clarification_and_reaches_reality_engine(
     )
 
     evidence = RealityEngine().evaluate(identity, role)
-    # Conservative policy: each stated window must independently be feasible.
+    # Each stated window is assessed using its own availability.
     assert evidence["timeline_feasible"] is False
     assert evidence["timeline_assessments"] == [
         {
@@ -106,8 +182,8 @@ def test_contextual_timeline_satisfies_clarification_and_reaches_reality_engine(
         },
         {
             "context": "off_campus", "minimum_months": 7, "maximum_months": 7,
-            "timeline_feasible": False, "timeline_gap_months": 6,
-            "timeline_match_score": 25.0,
+            "timeline_feasible": False, "timeline_gap_months": 1,
+            "timeline_match_score": 87.5,
         },
     ]
 
@@ -117,6 +193,7 @@ def test_contextual_timeline_satisfies_clarification_and_reaches_reality_engine(
     [
         ("I don't want sales or night shifts.", {"no_sales", "no_night_shifts"}),
         ("I don't like networking and prefer non-client-facing work.", {"no_networking", "no_client_facing"}),
+        ("I don't want to code at all, hate travel, and don't want to work nights.", {"no_heavy_coding", "no_travel", "no_night_shifts"}),
     ],
 )
 def test_extracts_negative_preference_variations(text, expected):

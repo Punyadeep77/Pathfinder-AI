@@ -3,6 +3,7 @@ import pandas as pd
 import re
 
 from config.logging_config import get_logger
+from config.constants import CAREER_INTEREST_PHRASES
 
 logger = get_logger(__name__)
 
@@ -14,6 +15,17 @@ class ContextExtractor:
 
     This is the initial extraction layer.
     """
+
+    _PROFICIENCY_PATTERNS = {
+        "Expert": ("expert", "expertise", "highly proficient", "advanced expert"),
+        "Advanced": ("advanced", "strong in", "very good at", "very good in", "proficient in"),
+        "Intermediate": ("intermediate", "comfortable with", "comfortable in", "good at", "good in"),
+        "Beginner": ("beginner", "basic", "basics of", "beginning", "learning", "just started"),
+    }
+    _CAREER_INTEREST_ALIASES = {
+        "ai": "Artificial Intelligence",
+        "ml": "Machine Learning",
+    }
 
     def _extract_skills(self, text, information):
         """
@@ -38,39 +50,6 @@ class ContextExtractor:
 
         taxonomy = pd.read_csv(taxonomy_file)
 
-        proficiency_patterns = {
-            "Expert": [
-                "expert",
-                "expertise",
-                "highly proficient",
-                "advanced expert",
-            ],
-            "Advanced": [
-                "advanced",
-                "strong in",
-                "very good at",
-                "very good in",
-                "proficient in",
-            ],
-            "Intermediate": [
-                "intermediate",
-                "comfortable with",
-                "comfortable in",
-                "good at",
-                "good in",
-            ],
-            "Beginner": [
-                "beginner",
-                "basic",
-                "basics of",
-                "beginning",
-                "learning",
-                "just started",
-            ],
-        }
-
-        lowered_text = text.lower()
-
         for skill in taxonomy["skill_name"].dropna():
 
             skill_name = str(skill).strip()
@@ -84,33 +63,37 @@ class ContextExtractor:
                 + r"(?!\w)"
             )
 
-            match = re.search(
-                pattern,
-                text,
-                re.IGNORECASE
-            )
-
-            if not match:
+            if not re.search(pattern, text, re.IGNORECASE):
                 continue
 
-            proficiency = "Unknown"
+            information["skills"][skill_name] = self._extract_skill_proficiency(text, skill_name)
 
-            # Look around the skill mention for proficiency clues.
-            start = max(0, match.start() - 60)
-            end = min(len(text), match.end() + 60)
-
-            surrounding_text = lowered_text[start:end]
-
-            for level, phrases in proficiency_patterns.items():
-
-                if any(
-                    phrase in surrounding_text
-                    for phrase in phrases
-                ):
-                    proficiency = level
-                    break
-
-            information["skills"][skill_name] = proficiency
+    def _extract_skill_proficiency(self, text: str, skill_name: str) -> str:
+        """Read proficiency only when it directly modifies the skill mention."""
+        escaped_skill = re.escape(skill_name)
+        for level, phrases in self._PROFICIENCY_PATTERNS.items():
+            for phrase in phrases:
+                prefix = re.escape(phrase).replace(r"\ ", r"\s+")
+                pattern = rf"(?<!\w){prefix}(?:\s+in)?\s+{escaped_skill}(?!\w)"
+                if re.search(pattern, text, re.IGNORECASE):
+                    return level
+        # An explicit first-person knowledge list is stronger evidence than an
+        # isolated keyword, but remains below Advanced/Expert claims.  The
+        # bounded list pattern avoids assigning a level to an unrelated skill
+        # mentioned later in the paragraph.
+        knowledge_list = (
+            rf"(?<!\w)(?:i\s+)?(?:know|know\s+how\s+to\s+use|have\s+experience\s+with)\s+"
+            rf"(?:[\w+#.]+\s*,\s*){{0,12}}(?:and\s+)?{escaped_skill}(?!\w)"
+        )
+        if re.search(knowledge_list, text, re.IGNORECASE):
+            return "Intermediate"
+        labelled_skill_list = (
+            rf"(?<!\w)(?:technical\s+)?skills?\s*:\s*[^.;\n]*?"
+            rf"(?<!\w){escaped_skill}(?!\w)"
+        )
+        if re.search(labelled_skill_list, text, re.IGNORECASE):
+            return "Intermediate"
+        return "Unknown"
 
     def _extract_situation_and_goal(self, text, information):
         lowered = text.lower()
@@ -118,13 +101,20 @@ class ContextExtractor:
         information["situation"] = text
 
         goal_patterns = [
+            "want to work as",
+            "want to work in",
+            "want to be",
+            "work as",
+            "work in",
             "looking for",
             "want to become",
+            "become",
             "want a career in",
             "want to switch",
             "want to change",
             "trying to move into",
             "interested in",
+            "aiming for",
         ]
 
         for phrase in goal_patterns:
@@ -176,6 +166,7 @@ class ContextExtractor:
         # career direction.  Limit role/domain detection to the extracted goal so
         # ``CSE (Data Science)`` does not fabricate an interest in Data Science.
         self._extract_career_interests(information.get("goal") or "", information)
+        self._extract_behavioural_interests(text, information)
 
         if str(information["branch"]).lower() == "mechanical":
             information["career_interests"].append("Mechanical Engineering")
@@ -192,22 +183,24 @@ class ContextExtractor:
 
     def _extract_education(self, text, information):
         patterns = [
-            r"\b(B\.?Tech|BTech|B\.?E\.?|BE)\b",
-            r"\b(M\.?Tech|MTech|M\.?E\.?|ME)\b",
-            r"\b(MBA)\b",
-            r"\b(BCA)\b",
-            r"\b(MCA)\b",
-            r"\b(LLB|LLM)\b",
-            r"\b(MBBS)\b",
-            r"\b(BDS)\b",
+            (r"\b(B\.?Tech|BTech)\b", re.IGNORECASE, 3),
+            (r"(?<!\w)(B\.E\.|BE)(?!\w)", 0, 2),
+            (r"\b(M\.?Tech|MTech)\b", re.IGNORECASE, 3),
+            (r"(?<!\w)(M\.E\.|ME)(?!\w)", 0, 2),
+            (r"\b(MBA)\b", re.IGNORECASE, 1),
+            (r"\b(BCA)\b", re.IGNORECASE, 1),
+            (r"\b(MCA)\b", re.IGNORECASE, 1),
+            (r"\b(LLB|LLM)\b", re.IGNORECASE, 1),
+            (r"\b(MBBS)\b", re.IGNORECASE, 1),
+            (r"\b(BDS)\b", re.IGNORECASE, 1),
         ]
-
-        for pattern in patterns:
-            match = re.search(pattern, text, re.IGNORECASE)
-
-            if match:
-                information["education"] = match.group(1)
-                break
+        matches = [
+            (specificity, match.start(), match.group(1))
+            for pattern, flags, specificity in patterns
+            for match in re.finditer(pattern, text, flags)
+        ]
+        if matches:
+            information["education"] = max(matches, key=lambda item: (item[0], -item[1]))[2]
 
     def _extract_branch(self, text, information):
         patterns = [
@@ -284,15 +277,22 @@ class ContextExtractor:
     def _extract_timeline(self, text, information):
         pattern = re.compile(
             r"(?P<minimum>\d+)\s*(?:-|to)?\s*(?P<maximum>\d+)?\s*"
-            r"(?:months?|mos?)",
+            r"(?P<unit>months?|mos?|years?|yrs?)",
             re.IGNORECASE,
         )
         timelines = []
 
         for match in pattern.finditer(text):
-            minimum = int(match.group("minimum"))
-            maximum = int(match.group("maximum") or minimum)
+            multiplier = 12 if match.group("unit").lower().startswith(("year", "yr")) else 1
+            minimum = int(match.group("minimum")) * multiplier
+            maximum = int(match.group("maximum") or match.group("minimum")) * multiplier
             following = text[match.end():match.end() + 32].lower()
+
+            if re.match(
+                r"\s*(?:of\s+)?(?:work\s+|professional\s+)?(?:experience|exp\.?)\b",
+                following,
+            ):
+                continue
 
             if re.match(r"\s*(?:for\s+)?(?:in[-\s]?|on[-\s]?)?campus\b", following):
                 context = "campus"
@@ -438,9 +438,9 @@ class ContextExtractor:
         negative_patterns = {
             "no_networking": ["no networking", "avoid networking", "don't want networking", "do not want networking", "don't like networking", "do not like networking"],
             "no_client_facing": ["no client-facing", "no client facing", "avoid client-facing", "avoid client facing", "non-client-facing", "non client facing"],
-            "no_travel": ["no travel", "avoid travel", "don't want to travel", "do not want to travel"],
-            "no_night_shifts": ["no night shift", "no night shifts", "no shift work", "avoid night shifts", "avoid shift work", "don't want night shifts", "don't want shift work", "do not want night shifts", "do not want shift work"],
-            "no_heavy_coding": ["no heavy coding", "avoid heavy coding", "don't want coding", "do not want coding"],
+            "no_travel": ["no travel", "avoid travel", "don't want to travel", "do not want to travel", "hate travel", "dislike travel"],
+            "no_night_shifts": ["no night shift", "no night shifts", "no shift work", "avoid night shifts", "avoid shift work", "don't want night shifts", "don't want shift work", "do not want night shifts", "do not want shift work", "don't want to work nights", "do not want to work nights"],
+            "no_heavy_coding": ["no heavy coding", "avoid heavy coding", "don't want coding", "do not want coding", "don't want to code", "don't want to code at all", "no coding", "avoid coding"],
         }
 
         if re.search(r"\b(?:no|avoid|don't want|do not want)\s+sales\b", lowered):
@@ -528,3 +528,17 @@ class ContextExtractor:
             if re.search(pattern, text, re.IGNORECASE):
                 if item not in information["career_interests"]:
                     information["career_interests"].append(item)
+
+        for alias, canonical_interest in self._CAREER_INTEREST_ALIASES.items():
+            if re.search(rf"(?<!\w){re.escape(alias)}(?!\w)", text, re.IGNORECASE):
+                if canonical_interest not in information["career_interests"]:
+                    information["career_interests"].append(canonical_interest)
+
+    @staticmethod
+    def _extract_behavioural_interests(text, information):
+        """Recognize reviewed work-preference phrases without treating education as intent."""
+        lowered = text.casefold()
+        for canonical_interest, phrases in CAREER_INTEREST_PHRASES.items():
+            if any(re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", lowered) for phrase in phrases):
+                if canonical_interest not in information["career_interests"]:
+                    information["career_interests"].append(canonical_interest)

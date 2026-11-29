@@ -19,8 +19,11 @@ class SkillNormalizer:
         "python": ("python", "python programming", "python3", "python 3"),
         "machine learning": ("machine learning", "ml", "machine-learning"),
         "power bi": ("power bi", "powerbi", "microsoft power bi"),
+        "excel": ("excel", "ms excel", "microsoft excel"),
         "sql": ("sql", "structured query language"),
         "javascript": ("javascript", "java script", "js"),
+        "postgresql": ("postgresql", "postgres"),
+        "scikit learn": ("scikit learn", "scikit-learn", "sklearn"),
         "c++": ("c++", "cpp", "c plus plus"),
         "node.js": ("node js", "nodejs"),
     }

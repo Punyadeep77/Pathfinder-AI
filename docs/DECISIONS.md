@@ -162,3 +162,9 @@ No secrets in the repository.
 Status: PROPOSED
 Order of authority: actual code and tests → DECISIONS.md → CURRENT_STATE.md → ARCHITECTURE.md → PROJECT_CONTEXT.md → README.md → docs/archive/.
 Superseded documents move to docs/archive/. Documents that contradict the code are either corrected or archived, never left in place.
+21. Verdict Calibration and Related Interest Evidence
+Status: FROZEN
+Verdicts remain deterministic. In addition to primary Recommended verdicts and generic exploration, a feasible, non-excluded path with sufficient core-skill or career-interest evidence may be labelled `Reachable With Preparation`. It is prominent but never primary. Exact role/domain interest remains strongest; controlled role-family relations may supply documented related-interest evidence. LLM/RAG layers explain stored results and never select the verdict.
+22. Empirical Market and Salary Evidence Boundaries
+Status: FROZEN
+For roles with a reviewed title mapping in the validated local Kaggle posting source, empirical posting evidence is the market-demand scoring source. Demand uses a documented log-scaled mapped-posting count within that source, preserving the observed ordering without allowing its title skew to collapse lower-volume mapped roles to zero. Controlled seed demand is only a transparent fallback when the priority source has no reviewed mapping or is unavailable. Seed role metadata remains necessary for fields absent from supplied datasets (constraints, preparation time, canonical skill requirements, growth, competition, and automation). Salary ML is supportive: it may show a benchmarked range only for a role family represented in training, and must return explicit no-model-evidence for unseen families. Source selection bias and model uncertainty remain visible.

@@ -100,3 +100,13 @@ skill_id,skill_name,category,subcategory,description,importance_level,is_active
 99,Preventive Maintenance,Mechanical Engineering,Maintenance,Planned maintenance and reliability practices,Important,Yes
 100,Lean Manufacturing,Mechanical Engineering,Manufacturing,Waste reduction and continuous improvement,Important,Yes
 101,GD&T,Mechanical Engineering,Design,Geometric dimensioning and tolerancing,Important,Yes
+102,Excel,Data Analysis,Spreadsheet,Spreadsheet analysis and reporting,Core,Yes
+103,Kafka,Big Data,Streaming,Distributed event streaming platform,Important,Yes
+104,Creo,Mechanical Engineering,CAD,Parametric mechanical design software,Important,Yes
+105,5S,Manufacturing,Lean,Workplace organization method,Important,Yes
+106,Root Cause Analysis,Quality Engineering,Problem Solving,Structured defect investigation,Important,Yes
+107,ISO 9001,Quality Engineering,Standards,Quality management standard,Important,Yes
+108,Six Sigma,Quality Engineering,Process Improvement,Data-driven quality improvement methodology,Important,Yes
+109,Hydraulics,Mechanical Engineering,Maintenance,Fluid power systems,Important,Yes
+110,Pneumatics,Mechanical Engineering,Maintenance,Compressed-air systems,Important,Yes
+111,PLC,Manufacturing,Automation,Programmable logic controllers,Important,Yes

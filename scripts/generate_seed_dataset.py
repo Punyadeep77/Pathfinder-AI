@@ -10,7 +10,7 @@ OUTPUT_FILE = SEED_DIR / "seed_roles.csv"
 
 def mechanical_role(role_id, role_name, domain, description, salary, demand,
                     preparation_months, required_skills, preferred_skills,
-                    future_growth_roles, characteristics):
+                    future_growth_roles, characteristics, competition, growth, automation_risk):
     """Build an entry-level mechanical role from normalized market evidence."""
     return {
         "role_id": role_id,
@@ -22,9 +22,9 @@ def mechanical_role(role_id, role_name, domain, description, salary, demand,
         "minimum_experience_years": 0,
         "average_salary_lpa": salary,
         "market_demand_score": demand,
-        "competition_score": 62,
-        "growth_score": 68,
-        "automation_risk_score": 35,
+        "competition_score": competition,
+        "growth_score": growth,
+        "automation_risk_score": automation_risk,
         "preparation_months": preparation_months,
         "coding_intensity": 1,
         "mathematics_intensity": 3,
@@ -42,7 +42,7 @@ def mechanical_role(role_id, role_name, domain, description, salary, demand,
         "recommended_certifications": "NPTEL|AutoCAD Certification",
         "portfolio_required": "No",
         "future_growth_roles": future_growth_roles,
-        "role_characteristics": characteristics,
+        "role_characteristics": "|".join(characteristics),
     }
 
 def create_seed_roles():
@@ -151,11 +151,11 @@ def create_seed_roles():
                     "recommended_certifications": "PL-300",
                     "portfolio_required": "Yes",
                     "future_growth_roles": "Senior BI Analyst|Analytics Manager",
-                    "role_characteristics": ["Machine Learning",
-                        "Statistics",
-                        "Research",
-                        "Problem Solving",
-                        "Model Development"],
+                    "role_characteristics": ["Dashboard Development",
+                        "Business Reporting",
+                        "Data Visualization",
+                        "Stakeholder Insights",
+                        "SQL Analysis"],
                 },
 
                 {
@@ -188,7 +188,7 @@ def create_seed_roles():
                     "recommended_certifications": "Google Analytics",
                     "portfolio_required": "Yes",
                     "future_growth_roles": "Senior Product Analyst|Product Manager",
-                    "role_characteristics": "Model Deployment|Deep Learning|Python Development|AI Systems|Automation"
+                    "role_characteristics": "Product Metrics|User Behavior Analysis|Experimentation|Funnel Analysis|Product Decision Support"
                 },
 
                 {
@@ -874,6 +874,7 @@ def create_seed_roles():
             "Creo|GD&T|Manufacturing Processes",
             "Senior Design Engineer|Product Design Engineer",
             ["Mechanical Design", "CAD", "On-site Work", "Low Travel"],
+            68, 72, 25,
         ),
         mechanical_role(
             26, "Production Engineer", "Manufacturing Engineering",
@@ -882,6 +883,7 @@ def create_seed_roles():
             "AutoCAD|Lean Manufacturing|5S",
             "Senior Production Engineer|Manufacturing Manager",
             ["Manufacturing", "Shop-floor Work", "Process Improvement", "On-site Work"],
+            58, 70, 38,
         ),
         mechanical_role(
             27, "Quality Engineer", "Quality Engineering",
@@ -890,6 +892,7 @@ def create_seed_roles():
             "Root Cause Analysis|ISO 9001|Six Sigma",
             "Senior Quality Engineer|Quality Manager",
             ["Quality Inspection", "Manufacturing", "Documentation", "On-site Work"],
+            64, 75, 30,
         ),
         mechanical_role(
             28, "Maintenance Engineer", "Maintenance Engineering",
@@ -898,6 +901,7 @@ def create_seed_roles():
             "Hydraulics|Pneumatics|PLC",
             "Senior Maintenance Engineer|Maintenance Manager",
             ["Plant Maintenance", "Manufacturing", "On-site Work", "Low Travel"],
+            55, 73, 28,
         ),
         mechanical_role(
             29, "Graduate Engineer Trainee (Mechanical)", "Mechanical Engineering",
@@ -906,8 +910,13 @@ def create_seed_roles():
             "AutoCAD|Quality Control|Excel",
             "Production Engineer|Quality Engineer|Mechanical Design Engineer",
             ["Graduate Training", "Manufacturing", "On-site Work", "Low Travel"],
+            60, 68, 35,
         ),
     ])
+
+    for role in roles:
+        if isinstance(role["role_characteristics"], list):
+            role["role_characteristics"] = "|".join(role["role_characteristics"])
 
     logger.info("Generating seed roles dataset...")
 

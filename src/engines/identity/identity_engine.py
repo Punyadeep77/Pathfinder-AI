@@ -18,5 +18,6 @@ class IdentityEngine:
             skills=profile_data["skills"],
             positive_preferences=profile_data["positive_preferences"],
             negative_preferences=profile_data["negative_preferences"],
-            career_interests=profile_data["career_interests"]
+            career_interests=profile_data["career_interests"],
+            user_type=profile_data.get("user_type", "unknown"),
         )

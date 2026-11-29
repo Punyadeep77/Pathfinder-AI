@@ -11,9 +11,11 @@ class VerdictView:
     missing_skills: tuple[str, ...]; strengths: tuple[str, ...]; reasons: tuple[str, ...]
     limitations: tuple[str, ...]; risks: tuple[str, ...]; portfolio_required: str; short_explanation: str
     confidence: str; evidence_completeness: float; counterfactuals: tuple[str, ...]; best_alternative: str | None
-    predicted_salary_lpa: float = 0.0
-    salary_range_lpa: tuple[float, float] = (0.0, 0.0)
+    predicted_salary_lpa: float | None = None
+    salary_range_lpa: tuple[float, float] | None = None
     salary_model_confidence: str = ""
+    salary_model_mae_lpa: float | None = None
+    average_salary_lpa: float | None = None
     component_scores: tuple[tuple[str, float, float], ...] = ()
     market_dimensions: tuple[tuple[str, float], ...] = ()
 
@@ -35,15 +37,17 @@ def verdict_view(verdict: CareerVerdict) -> VerdictView:
         (("Skill match", f"{verdict.skill_match:g}%"), ("Interest match", f"{verdict.career_interest_match:g}%"), ("Timeline match", f"{verdict.timeline_match_score:g}%"), ("Market demand", f"{verdict.market_demand_score:g}/100")),
         missing, tuple(verdict.strengths), tuple(verdict.reasons), limitations, risks, verdict.portfolio_required, summary,
         verdict.confidence, verdict.evidence_completeness, tuple(verdict.counterfactuals), verdict.best_alternative,
-        getattr(verdict, "predicted_salary_lpa", 0.0),
-        getattr(verdict, "salary_range_lpa", (0.0, 0.0)),
-        getattr(verdict, "salary_model_confidence", ""), score_component_view(verdict), market_dimension_view(verdict))
+        getattr(verdict, "predicted_salary_lpa", None),
+        getattr(verdict, "salary_range_lpa", None),
+        getattr(verdict, "salary_model_confidence", ""),
+        getattr(verdict, "salary_model_mae_lpa", None), getattr(verdict, "average_salary_lpa", None),
+        score_component_view(verdict), market_dimension_view(verdict))
 
 
 def score_component_view(verdict: CareerVerdict) -> tuple[tuple[str, float, float], ...]:
     """Expose only the configured final-score components and their real weights."""
     from config.constants import SCORING_WEIGHTS
-    labels = {"skill": "Skill", "interest": "Interest", "market": "Market", "timeline": "Timeline", "experience": "Experience", "context": "Context"}
+    labels = {"skill": "Skill", "interest": "Interest", "market": "Market", "timeline": "Timeline", "experience": "Experience"}
     return tuple((labels.get(key, key.title()), float(value), SCORING_WEIGHTS.get(key, 0.0) * 100)
                  for key, value in verdict.component_scores.items())
 

@@ -153,7 +153,7 @@ def test_prompt_builder_constructs_evidence_and_context(sample_user, sample_verd
 
     assert "Pathfinder AI's Career Decision Intelligence Advisor" in prompt
     assert "Data Scientist" in prompt
-    assert "7.8" in prompt  # ML salary prediction
+    assert "6.4 - ₹9.4" in prompt  # ML salary range
     assert "Machine Learning" in prompt  # Missing skill
     assert "[Chunk" in prompt  # Evidence chunks injected
 
@@ -170,7 +170,7 @@ def test_deterministic_fallback_generator_answers(sample_user, sample_verdict):
 
     # Question 2: Salary
     ans_sal = DeterministicFallbackGenerator.generate("What is my expected compensation in LPA?", sample_user, sample_verdict, context)
-    assert "7.8 LPA" in ans_sal
+    assert "₹6.4 – ₹9.4 LPA" in ans_sal
     assert "12.0 LPA" in ans_sal
 
     # Question 3: Skills
@@ -197,7 +197,7 @@ def test_evidence_discussion_service_e2e(sample_user, sample_verdict):
         verdict=sample_verdict,
         user=sample_user,
     )
-    assert "7.8 LPA" in grounded.answer_text
+    assert "₹6.4 – ₹9.4 LPA" in grounded.answer_text
     assert len(grounded.citations) > 0
     assert grounded.generator_mode in ("ollama_local", "deterministic_fallback")
 

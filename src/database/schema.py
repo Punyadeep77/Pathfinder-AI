@@ -7,13 +7,13 @@ from src.exceptions.database_exceptions import DatabaseError
 
 logger = get_logger(__name__)
 
-def create_database():
+def create_database(database_path=DATABASE_PATH):
     """
     Creates all Pathfinder database tables.
     """
     logger.info("Creating database schema...")
     try:
-        conn = sqlite3.connect(DATABASE_PATH)
+        conn = sqlite3.connect(database_path)
         conn.execute("PRAGMA foreign_keys = ON")
         cursor = conn.cursor()
 
@@ -143,7 +143,7 @@ def create_database():
             raw_role_title TEXT NOT NULL,
             normalized_raw_title TEXT NOT NULL,
             canonical_role_id INTEGER NOT NULL,
-            mapping_method TEXT NOT NULL CHECK(mapping_method IN ('exact', 'manual_alias', 'reviewed_fuzzy')),
+            mapping_method TEXT NOT NULL CHECK(mapping_method IN ('exact', 'manual_alias', 'reviewed_contextual')),
             confidence REAL NOT NULL CHECK(confidence >= 0 AND confidence <= 1),
             review_status TEXT NOT NULL CHECK(review_status IN ('approved', 'pending', 'rejected')),
             dataset_version TEXT NOT NULL,
@@ -164,9 +164,26 @@ def create_database():
             FOREIGN KEY(source_id) REFERENCES market_sources(source_id)
         )
         """)
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS role_skill_stats (
+            role_skill_stat_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            role_id INTEGER NOT NULL,
+            skill_name TEXT NOT NULL,
+            importance TEXT NOT NULL CHECK(importance IN ('Core', 'Important', 'Optional')),
+            posting_count INTEGER NOT NULL,
+            role_posting_count INTEGER NOT NULL,
+            pct_of_role REAL NOT NULL CHECK(pct_of_role >= 0 AND pct_of_role <= 100),
+            source_id TEXT NOT NULL,
+            dataset_version TEXT NOT NULL,
+            collected_at TEXT NOT NULL,
+            UNIQUE(role_id, skill_name, source_id, dataset_version),
+            FOREIGN KEY(role_id) REFERENCES roles(role_id)
+        )
+        """)
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_market_observations_role ON market_observations(role_name)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_market_observations_source_metric ON market_observations(source_id, metric)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_market_mapping_lookup ON market_role_mapping(source_id, normalized_raw_title, review_status)")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_role_skill_stats_role ON role_skill_stats(role_id, pct_of_role DESC)")
 
         conn.commit()
 

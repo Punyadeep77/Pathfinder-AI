@@ -1,6 +1,8 @@
+import re
+
+from config.constants import CAREER_INTEREST_FAMILIES, PROFICIENCY_VALUES, ROLE_SKILL_WEIGHTS
 from src.models.career_identity import CareerIdentity
 from src.models.career_role import CareerRole
-from config.constants import PROFICIENCY_VALUES, ROLE_SKILL_WEIGHTS
 from src.engines.skill_normalization import SkillNormalizer
 
 class RealityEngine:
@@ -12,17 +14,27 @@ class RealityEngine:
     def skill_evidence(self, user: CareerIdentity, role: CareerRole, *, normalization: bool = True,
                        proficiency: bool = True) -> dict:
         """Weighted compatibility: required skills are Core, preferred are Optional."""
-        requirements = [(skill, "Core") for skill in role.required_skills] + [
-            (skill, "Optional") for skill in role.preferred_skills
-        ]
+        if role.skill_stats:
+            requirements = [(stat["skill_name"], stat["importance"]) for stat in role.skill_stats]
+            sources = {stat.get("source_id") for stat in role.skill_stats}
+            evidence_source = (
+                "seed_fallback" if sources == {"seed_role_catalog"}
+                else "curated_role_skill_stats"
+            )
+        else:
+            requirements = [(skill, "Core") for skill in role.required_skills] + [
+                (skill, "Optional") for skill in role.preferred_skills
+            ]
+            evidence_source = "seed_fallback"
         total = sum(ROLE_SKILL_WEIGHTS[importance] for _, importance in requirements)
         matched, partial, missing, core_missing, optional_missing = [], [], [], [], []
         core_total = len(role.required_skills)
         core_covered = 0
         earned = 0.0
-        skills = SkillNormalizer().merge_profile_skills(user.skills, enabled=normalization)
+        normalizer = SkillNormalizer()
+        skills = normalizer.merge_profile_skills(user.skills, enabled=normalization)
         for skill, importance in requirements:
-            lookup = SkillNormalizer().normalize(skill).canonical_name if normalization else " ".join(skill.strip().casefold().split())
+            lookup = normalizer.normalize(skill).canonical_name if normalization else " ".join(skill.strip().casefold().split())
             level = skills.get(lookup)
             weight = ROLE_SKILL_WEIGHTS[importance]
             if level is None:
@@ -40,6 +52,7 @@ class RealityEngine:
             "matched_skills": matched, "partially_matched_skills": partial,
             "missing_skills": missing, "core_missing_skills": core_missing,
             "optional_missing_skills": optional_missing,
+            "skill_evidence_source": evidence_source,
         }
 
     def calculate_skill_match(self,
@@ -64,7 +77,7 @@ class RealityEngine:
     
 
     def available_timeline_months(self, user: CareerIdentity) -> int:
-        """Use the minimum stated duration across all windows as conservative availability."""
+        """Return the shortest window when a caller needs one conservative aggregate."""
         windows = user.timelines or [{"minimum_months": user.timeline_months}]
         return min(int(window["minimum_months"]) for window in windows)
 
@@ -86,7 +99,7 @@ class RealityEngine:
         for window in windows:
             minimum = int(window["minimum_months"])
             maximum = int(window["maximum_months"])
-            available = self.available_timeline_months(user)
+            available = minimum
             required_months = self.estimated_preparation_months(user, role, options)
             assessments.append(
                 {
@@ -222,9 +235,18 @@ class RealityEngine:
             if interest == domain:
                 return 100.0
 
-        # Partial relationship
+        # Controlled related-role relationship.
+        for family in CAREER_INTEREST_FAMILIES.values():
+            normalized_family = {value.casefold() for value in family}
+            if role_name in normalized_family or domain in normalized_family:
+                if any(interest in normalized_family for interest in interests):
+                    return 50.0
+
+        # Partial relationship, limited to whole words to avoid "ai" in
+        # unrelated role names such as "Maintenance Engineer".
         for interest in interests:
-            if interest in role_name or interest in domain:
+            pattern = rf"\b{re.escape(interest)}\b"
+            if re.search(pattern, role_name) or re.search(pattern, domain):
                 return 50.0
 
         return 0.0

@@ -5,7 +5,9 @@ from src.models.career_role import CareerRole
 
 
 def _parts(value: str | None) -> list[str]:
-    return [item.strip() for item in (value or "").split("|") if item.strip()]
+    text = (value or "").strip().strip("[]").replace("'", "").replace('"', "")
+    delimiter = "|" if "|" in text else ","
+    return [item.strip() for item in text.split(delimiter) if item.strip()]
 
 
 class MarketExplorerService:

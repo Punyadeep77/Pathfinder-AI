@@ -4,14 +4,17 @@ from pathlib import Path
 import tempfile
 import pandas as pd
 import pytest
+import sklearn
 
 from src.ml.data_loader import (
     clean_skills_text,
+    DEFAULT_FRESHER_JOBS_FILE,
+    load_fresher_jobs,
     normalize_city,
     normalize_role,
     prepare_salary_features,
 )
-from src.ml.evaluator import evaluate_models_cv, format_markdown_table
+from src.ml.evaluator import evaluate_models_cv, evaluate_models_grouped_cv, format_markdown_table
 from src.ml.salary_predictor import (
     BaselineMedianPredictor,
     SalaryPredictionResult,
@@ -101,6 +104,54 @@ def test_salary_predictor_fit_predict_save():
         assert res_reloaded.predicted_salary_lpa == pytest.approx(result.predicted_salary_lpa, rel=1e-2)
 
 
+def test_salary_predictor_returns_no_evidence_for_unseen_role_and_low_confidence_for_sparse_role():
+    predictor = SalaryPredictor(model_type="ridge").fit(sample_training_data())
+
+    unseen = predictor.predict_profile("Maintenance Engineer", ["hydraulics"], 1.0)
+    sparse = predictor.predict_profile("Data Analyst", ["sql"], 1.0)
+
+    assert unseen.predicted_salary_lpa is None
+    assert unseen.salary_min_lpa is None and unseen.salary_max_lpa is None
+    assert unseen.confidence == "Insufficient data"
+    assert unseen.model_name == "No model evidence"
+    assert sparse.confidence == "Low"
+    assert sparse.training_sample_count < 30
+
+
+def test_salary_feature_preparation_deduplicates_winsorizes_and_preserves_source(tmp_path):
+    features = prepare_salary_features(output_path=tmp_path / "features.csv")
+
+    assert features.attrs["preparation_report"]["duplicates_removed"] == 34
+    assert not features.duplicated().any()
+    assert features["salary_lpa"].max() <= features.attrs["preparation_report"]["salary_winsorization_upper_lpa"]
+    assert set(features["source"]) == {"indian_tech_jobs_2026", "indian_fresher_salary_2025"}
+
+
+def test_fresher_loader_resolves_filename_variant_and_normalizes_reviewed_role_aliases():
+    plural_variant = DEFAULT_FRESHER_JOBS_FILE.with_name("Indian_Freshers_Salary_Skills_2025.csv")
+    fresher_features = load_fresher_jobs(plural_variant)
+
+    assert "Machine Learning Engineer" in set(fresher_features["role_name"])
+    assert "Full Stack Developer" in set(fresher_features["role_name"])
+    assert "AI/ML Engineer" not in set(fresher_features["role_name"])
+    assert "Web Developer" not in set(fresher_features["role_name"])
+
+
+def test_salary_predictor_retrains_when_cached_sklearn_version_is_stale(tmp_path):
+    features_path = tmp_path / "features.csv"
+    model_path = tmp_path / "model.joblib"
+    training = sample_training_data()
+    training.to_csv(features_path, index=False)
+    stale = SalaryPredictor(model_type="ridge").fit(training)
+    stale.sklearn_version = "different-version"
+    stale.save(model_path)
+
+    reloaded = SalaryPredictor.load_or_train(model_path=model_path, features_path=features_path)
+
+    assert reloaded.is_fitted
+    assert reloaded.sklearn_version == sklearn.__version__
+
+
 def test_evaluator_cross_validation():
     # Expand sample df so KFold works
     base_df = sample_training_data()
@@ -120,6 +171,20 @@ def test_evaluator_cross_validation():
     md_table = format_markdown_table(summary)
     assert "# Pathfinder AI — Machine Learning Benchmark Report" in md_table
     assert "| Model |" in md_table
+
+
+def test_evaluator_grouped_cross_validation_holds_roles_out_of_training():
+    df = pd.concat([sample_training_data()] * 4, ignore_index=True)
+    summary = evaluate_models_grouped_cv(df, n_splits=3)
+
+    assert summary["validation_strategy"] == "GroupKFold by role_name (held-out roles)"
+    assert summary["role_group_count"] == 3
+    assert summary["cv_folds"] == 3
+    assert set(summary["models"]) == {
+        "Baseline (Role + Tier Median)",
+        "Ridge Regression (Linear L2)",
+        "Random Forest Regressor (100 Trees)",
+    }
 
 
 def test_recommendation_service_enriches_verdict_with_ml():

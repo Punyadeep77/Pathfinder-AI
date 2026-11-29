@@ -5,8 +5,9 @@ runner breaks score ties by canonical role name before calling these functions. 
 role names retain only their first rank for relevance. Precision@K is hits/K, including
 when fewer than K items exist. Recall@K, F1@K and NDCG@K are ``None`` when relevance is
 undefined (an empty relevant set). MRR averages one ranking/relevant-set pair per profile.
-Constraint violation rate uses role_violates on recommended roles and is ``None`` when
-there are no recommendations.
+Constraint violation rate uses role_violates on recommended roles and is zero when
+there are no recommendations. Benchmark aggregation excludes undefined relevance
+metrics rather than converting them to zero.
 """
 
 import math
@@ -60,13 +61,15 @@ def mean_reciprocal_rank(evaluations: list[tuple[list[str], set[str]]]) -> float
         return 0.0
     values = []
     for ranking, relevant in evaluations:
+        if not relevant:
+            continue
         rank = next((index + 1 for index, item in enumerate(ranking) if item in relevant), None)
         values.append(1 / rank if rank else 0.0)
-    return sum(values) / len(values)
+    return sum(values) / len(values) if values else 0.0
 
 
-def constraint_violation_rate(recommended_roles: list, preferences: list[str]) -> float | None:
+def constraint_violation_rate(recommended_roles: list, preferences: list[str]) -> float:
     if not recommended_roles:
-        return None
+        return 0.0
     roles = [item[0] if isinstance(item, tuple) else item for item in recommended_roles]
     return sum(bool(role_violates(role, preferences)) for role in roles) / len(roles)

@@ -8,6 +8,7 @@ from src.presentation.theme import apply_theme
 from src.presentation.ui import (
     render_analysis_charts, render_analysis_state, render_blueprint, render_compare, render_conversation,
     render_discussion, render_entry, render_excluded, render_exploration, render_header, render_market_explorer,
+    render_reachable_with_preparation,
     render_primary,
 )
 from src.services.market_explorer_service import MarketExplorerService
@@ -115,7 +116,8 @@ if prompt and prompt.strip():
 
 if st.session_state.recommendations is not None:
     primary, exploration = RecommendationService.split_primary_and_exploration(st.session_state.recommendations)
-    focus_verdict = primary[0] if primary else (exploration[0] if exploration else None)
+    reachable = RecommendationService.reachable_with_preparation(st.session_state.recommendations)
+    focus_verdict = primary[0] if primary else (reachable[0] if reachable else (exploration[0] if exploration else None))
     blueprint = (RecommendationService().generate_blueprint_for_verdict(st.session_state.identity, focus_verdict)
                  if focus_verdict and st.session_state.identity else None)
     analysis_tab, blueprint_tab, evidence_tab, compare_tab, explorer_tab = st.tabs([
@@ -126,6 +128,7 @@ if st.session_state.recommendations is not None:
         if focus_verdict:
             render_analysis_charts(focus_verdict)
         render_excluded(RecommendationService.excluded(st.session_state.recommendations))
+        render_reachable_with_preparation(reachable)
         render_exploration(exploration)
     with blueprint_tab:
         if blueprint:
